@@ -1,6 +1,8 @@
 import { ATTACK_FACES, DEFAULT_LAYOUT, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
+import { paintGoose } from './goose-model.mjs';
 
 const board = document.querySelector('#board');
+const boardMotion = document.querySelector('#board-motion');
 const controls = document.querySelector('#controls');
 const details = document.querySelector('#room-details');
 const message = document.querySelector('#message');
@@ -19,6 +21,9 @@ let shareFallback = false;
 let shownDice = '';
 let shownRolls = {};
 let shownDuel = 0;
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+let motionQueue = [];
+let moving = null;
 
 const pipFaces = [1, 2, 6, 5, 3, 4];
 const pipSlots = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
@@ -89,6 +94,9 @@ const roomPath = () => '/api/rooms/' + code;
 
 function setGame(next) {
   if (game && next.version <= game.version) return;
+  if (game && next.code === game.code && !motionPreference.matches && !document.hidden) {
+    motionQueue.push(...(next.recentMoves || []).filter((move) => move.serial > game.version));
+  }
   if (game?.phase === 'finished' && !next.lastRoll) {
     shownDice = '';
     shownRolls = {};
@@ -96,6 +104,7 @@ function setGame(next) {
   if (!game || next.phase !== game.phase || JSON.stringify(next.move) !== JSON.stringify(game.move)) route = [];
   game = next;
   render();
+  playMovement();
 }
 
 function seat() {
@@ -235,6 +244,78 @@ function pawn(player, index) {
   return token;
 }
 
+function directionBetween(from, to) {
+  return Math.atan2(from.y - to.y, to.x - from.x);
+}
+
+function boardGoose(player, index, direction) {
+  const piece = el('span', 'board-pawn');
+  piece.setAttribute('aria-hidden', 'true');
+  piece.dataset.seat = index;
+  piece.title = player.name;
+  piece.style.setProperty('--player', colors[index]);
+  const canvas = el('canvas');
+  if (!paintGoose(canvas, direction, colors[index])) {
+    piece.append(pawn(player, index));
+  } else {
+    piece.append(canvas, el('b', '', String(index + 1)));
+  }
+  return piece;
+}
+
+function gooseDirection(layout, player, index) {
+  const start = layout.spaces.find((space) => space.id === player.headingFrom);
+  const finish = layout.spaces.find((space) => space.id === player.square);
+  if (start && finish) return directionBetween(start, finish);
+  return index === 0 || index === 3 ? -.32 : Math.PI + .32;
+}
+
+function isInMotion(seat) {
+  return moving?.seat === seat || motionQueue.some((move) => move.seat === seat);
+}
+
+async function playMovement() {
+  if (moving) return;
+  const layout = currentLayout();
+  if (layout.kind !== 'trails' || motionPreference.matches || document.hidden || !game) {
+    motionQueue = [];
+    for (const piece of board.querySelectorAll('.board-pawn[hidden]')) piece.hidden = false;
+    return;
+  }
+
+  moving = motionQueue.shift();
+  if (!moving) return;
+  const move = moving;
+  const spaces = new Map(layout.spaces.map((space) => [space.id, space]));
+  const stops = move.path.map((id) => spaces.get(id));
+  const goose = el('span', 'moving-goose');
+  boardMotion.append(goose);
+  const position = (space) => ({
+    left: 100 * space.x / layout.width + '%',
+    top: 100 * space.y / layout.height + '%',
+  });
+
+  try {
+    if (stops.some((space) => !space) || !game.players[move.seat]) return;
+    for (let step = 1; step < stops.length; step++) {
+      if (!game || document.hidden || motionPreference.matches) break;
+      const from = stops[step - 1];
+      const to = stops[step];
+      goose.replaceChildren(boardGoose(game.players[move.seat], move.seat, directionBetween(from, to)));
+      Object.assign(goose.style, position(to));
+      if (typeof goose.animate === 'function') {
+        const glide = goose.animate([position(from), position(to)], { duration: 170, easing: 'cubic-bezier(.35,.08,.48,1)' });
+        await glide.finished.catch(() => {});
+      }
+    }
+  } finally {
+    goose.remove();
+    moving = null;
+    for (const piece of board.querySelectorAll('.board-pawn')) piece.hidden = isInMotion(Number(piece.dataset.seat));
+    if (motionQueue.length) playMovement();
+  }
+}
+
 function chooseSquare(square) {
   route.push(square);
   renderBoard();
@@ -295,7 +376,7 @@ function renderBoard() {
     ? remaining + ' outer ' + (remaining === 1 ? 'tower' : 'towers') + ' standing'
     : sites.at(-1).blocks.length ? 'Final tower open' : 'All towers down';
   const tiles = document.createDocumentFragment();
-  if (!game || game.layout === DEFAULT_LAYOUT) drawScenery(tiles);
+  if (isTrail && game?.layout !== 'trails') drawScenery(tiles);
   if (isTrail) drawTrails(tiles, layout, path, choices);
   for (const { id: square, x, y } of layout.spaces) {
     const site = sites.find((entry) => entry.square === square);
@@ -334,7 +415,12 @@ function renderBoard() {
     }
     if (occupants.length) {
       const row = el('span', 'pawn-row');
-      occupants.forEach((player) => row.append(pawn(player, players.indexOf(player))));
+      for (const player of occupants) {
+        const index = players.indexOf(player);
+        const piece = isTrail ? boardGoose(player, index, gooseDirection(layout, player, index)) : pawn(player, index);
+        piece.hidden = isTrail && isInMotion(index);
+        row.append(piece);
+      }
       tile.append(row);
       label.push(occupants.map((player) => player.name).join(', '));
     }

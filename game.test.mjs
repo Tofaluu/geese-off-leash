@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, addPlayer, newGame, publicGame } from './game.mjs';
-import { ATTACK_FACES, DEFAULT_LAYOUT, layoutFor, legalSteps, points } from './public/board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, points } from './public/board.mjs';
 import { cpuAction, cpuSeatForAction } from './cpu.mjs';
 
 function run(game, seat, type, fields = {}, rolls = []) {
@@ -31,6 +31,8 @@ test('movement uses the full roll, rejects repeats and clashes on an ordinary tr
   run(game, 0, 'path', { path: [1, 10] });
   assert.equal(game.phase, 'duel');
   assert.deepEqual(game.duel.seats, [0, 1]);
+  assert.equal(game.players[0].headingFrom, 1);
+  assert.deepEqual(publicGame(game, 'Sam').recentMoves, [{ serial: game.version, seat: 0, path: [0, 1, 10] }]);
 });
 
 test('both dice reveal together, ties reroll, and the winner moves the loser by that roll', () => {
@@ -156,11 +158,14 @@ test('four outer landmarks unlock a seven-block final tower and top score wins',
     site.blocks = [5];
     game.players[game.active].square = site.square;
     game.phase = 'landed';
+    const nextPlayer = (game.active + 1) % game.players.length;
     run(game, game.active, 'attack', {}, [2]);
+    assert.equal(game.active, nextPlayer);
+    assert.equal(game.phase, 'turn');
   }
   const center = game.landmarks.at(-1);
   assert.equal(center.locked, false);
-  assert.equal(center.blocks.length, 7);
+  assert.deepEqual(center.blocks, [5, 5, 5, 1, 1, 1, 1]);
   center.blocks = [5];
   game.players[0].square = center.square;
   game.phase = 'landed';
@@ -201,6 +206,20 @@ test('new rooms use shared crossings and every starting or landing space can spe
   assert.deepEqual(layout.neighbors(23).filter((id) => [24, 40, 60].includes(id)).sort(), [24, 40, 60]);
   for (const { id } of layout.spaces) {
     assert.ok(legalSteps([id], 6, layout).length > 0, layout.label(id) + ' needs a full d6 route');
+  }
+});
+
+test('every exact shove length allows a neutral landing space', () => {
+  const layout = layoutFor(DEFAULT_LAYOUT);
+  const sites = new Set(LANDMARKS.map((site) => site.square));
+  function reachesNeutral(path, steps) {
+    if (!steps) return !sites.has(path.at(-1));
+    return legalSteps(path, steps, layout).some((next) => reachesNeutral([...path, next], steps - 1));
+  }
+  for (const { id } of layout.spaces) {
+    for (let distance = 1; distance <= 5; distance++) {
+      assert.ok(reachesNeutral([id], distance), layout.label(id) + ' needs a neutral landing at distance ' + distance);
+    }
   }
 });
 

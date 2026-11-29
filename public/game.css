@@ -152,7 +152,11 @@ dialog::backdrop { background: #102c20aa; }
     0 7px 0 #233d2e, 0 11px 15px #283b342e;
 }
 [data-layout="trails"] .coordinates { display: none; }
-[data-layout="trails"] .board-middle { display: block; }
+[data-layout="trails"] .board-middle {
+  display: block;
+  position: relative;
+  container-type: inline-size;
+}
 [data-layout="trails"] .board {
   display: block;
   position: relative;
@@ -298,14 +302,51 @@ dialog::backdrop { background: #102c20aa; }
   --upper: #ae4c3e;
 }
 [data-layout="trails"] .site-mark { z-index: 1; transform: none; }
-[data-layout="trails"] .tile .pawn { width: min(85%, 39px); }
 [data-layout="trails"] .tile.site:has(.pawn-row) .stack { left: 23%; right: 23%; }
-[data-layout="trails"] .tile.site .pawn-row { left: 50%; right: -15%; }
-[data-layout="trails"] .tile.site .pawn { width: min(85%, 26px); }
 [data-layout="trails"] .tile:has(.pawn-row) { z-index: 3; }
 [data-layout="trails"] .tile.available:has(.pawn-row) { z-index: 4; }
-[data-layout="trails"] .tile .pawn-row:has(.pawn + .pawn) .pawn { width: min(66%, 24px); }
-[data-layout="trails"] .pawn { box-shadow: 0 2px 0 #375444, 0 4px 4px #334a3d57; }
+[data-layout="trails"] .tile .pawn-row {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -80%);
+  gap: 0;
+}
+[data-layout="trails"] .tile.site .pawn-row { left: 87%; top: 47%; }
+.board-pawn {
+  width: 52px;
+  width: clamp(33px, 11.5cqw, 63px);
+  aspect-ratio: 1;
+  position: relative;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.board-pawn canvas { display: block; width: 100%; height: 100%; }
+.board-pawn b {
+  position: absolute;
+  right: 12%;
+  bottom: 13%;
+  min-width: 1em;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--player);
+  color: white;
+  line-height: 1.1;
+  font-size: .63rem;
+  text-align: center;
+}
+.pawn-row:has(.board-pawn + .board-pawn) .board-pawn { margin-inline: -9%; }
+.board-motion { display: none; }
+[data-layout="trails"] .board-motion {
+  position: absolute;
+  display: block;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.moving-goose {
+  position: absolute;
+  transform: translate(-50%, -80%);
+}
 
 .dice-tray {
   display: grid;

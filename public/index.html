@@ -32,6 +32,7 @@
         <div class="board-middle">
           <div class="coordinates numbers" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div>
           <div id="board" class="board" aria-label="Campus paths and junctions"></div>
+          <div id="board-motion" class="board-motion" aria-hidden="true"></div>
         </div>
       </div>
       <div class="legend" aria-label="Board legend">
@@ -57,7 +58,7 @@
       <li><strong>Clash.</strong> When two geese share a landing space, both tap Roll d6. The dice reveal together. Ties reroll. The winner shoves the loser along a connected path for the exact number the loser rolled. At a standing landmark, the winner then rolls the attack die, even if they were defending. The shove can trigger another roll-off.</li>
       <li><strong>Hit a landmark.</strong> Finish your move on the exact space of a standing landmark and roll the attack die that turn. On later turns, if you’re still on a standing landmark, you may attack once or move away. If a shove sends you onto an empty landmark, you can attack there on your next turn.</li>
       <li><strong>Collect blocks.</strong> The attack die has faces <span id="attack-faces">−1, 0, 1, 1, 2, 3</span>. Positive rolls take up to that many blocks from the top. On −1, return one collected 1-point block to the top. If you have only 5-point blocks, return one under the stack. If the tower is full or you have no blocks, nothing happens. A 0 also does nothing.</li>
-      <li><strong>Win.</strong> Knock down the four outer towers to open the seven-block Davis Centre. Once it falls, the most points wins. Players tied for the highest score share the win.</li>
+      <li><strong>Win.</strong> Knock down the four outer towers to open the seven-block Davis Centre. Its three bottom blocks are worth 5 points each. Once it falls, the most points wins. Players tied for the highest score share the win.</li>
     </ol>
   </dialog>
 </body>

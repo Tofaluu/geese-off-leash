@@ -1,5 +1,5 @@
 export const SIZE = 9;
-export const DEFAULT_LAYOUT = 'crossroads';
+export const DEFAULT_LAYOUT = 'campus-spurs';
 const STARTS = [0, 80, 8, 72];
 export const ATTACK_FACES = [-1, 0, 1, 1, 2, 3];
 export const LANDMARKS = [
@@ -7,7 +7,7 @@ export const LANDMARKS = [
   { square: 24, name: 'Math & Computer Building', short: 'Math', capacity: 5 },
   { square: 56, name: 'Student Life Centre', short: 'SLC', capacity: 5 },
   { square: 60, name: 'Engineering 7', short: 'E7', capacity: 5 },
-  { square: 40, name: 'Davis Centre', short: 'Davis', capacity: 7 },
+  { square: 40, name: 'Davis Centre', short: 'Davis', capacity: 7, redBlocks: 3 },
 ];
 
 export function makeLandmarks() {
@@ -22,8 +22,8 @@ export function standingLandmarkAt(landmarks, square) {
   return landmarks.find((site) => site.square === square && site.blocks.length);
 }
 
-export function blocksFor(capacity) {
-  return [5, ...Array(capacity - 1).fill(1)];
+export function blocksFor(capacity, redBlocks = 1) {
+  return [...Array(redBlocks).fill(5), ...Array(capacity - redBlocks).fill(1)];
 }
 
 function gridAdjacent(a, b) {
@@ -86,6 +86,10 @@ function makeTrailLayout(positions, routes) {
 
 const trails = makeTrailLayout(trailPositions, walks);
 const crossroads = makeTrailLayout(crossroadsPositions, crossroadsWalks);
+const campusSpurs = makeTrailLayout(
+  { ...crossroadsPositions, 12: [590, 66], 38: [438, 759] },
+  [...crossroadsWalks, [11, 12], [30, 38, 56]],
+);
 
 const grid = {
   kind: 'grid', starts: STARTS,
@@ -96,7 +100,8 @@ const grid = {
 };
 
 export function layoutFor(kind) {
-  if (kind === DEFAULT_LAYOUT) return crossroads;
+  if (kind === DEFAULT_LAYOUT) return campusSpurs;
+  if (kind === 'crossroads') return crossroads;
   return kind === 'trails' ? trails : grid;
 }
 

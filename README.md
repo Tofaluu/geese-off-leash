@@ -3,8 +3,10 @@
 A browser playtest of a 2–4 player tabletop game set on a fictionalized University of Waterloo campus board. Players take turns moving, clash on occupied squares, and collect blocks from five landmark towers.
 
 New rooms use two shared crossings that connect three routes through the center of campus. The four outer towers sit along the north and south routes.
+The north spur and south bypass give every shove distance a route to a non-landmark space.
 
 Choose **Play vs CPU** on the opening screen for a solo match against Campus Goose. The computer follows the same dice, movement, and roll-off rules.
+Once a route is confirmed, it plays back space by space for everyone in the room, including CPU moves and shoves.
 
 ## Host a playtest on a laptop
 
@@ -20,6 +22,6 @@ Seats are saved in the browser, so players can refresh or return to the same roo
 - On an occupied space, both players roll d6 and see the results together. Both reroll a tie. The winner sends the loser along a connected path for the exact number the loser rolled. At a standing landmark, the winner rolls the attack die after the shove, including when the winner was defending. A shove can cause another roll-off.
 - Finish your move on the exact space of a standing landmark to attack that turn. On later turns, you may attack again or move away while you remain on a standing landmark. A shove onto an empty landmark lets you attack on your next turn.
 - The attack faces are −1, 0, 1, 1, 2, and 3. Positive rolls take blocks from the top. Each upper block is worth 1 point, and the original base is worth 5. Spending a block on −1 deducts its points. Prefer a 1-point block and otherwise slide a 5-point block under the stack. A full stack or empty player inventory makes −1 a miss.
-- The center opens once the four outer towers fall. After destroying the seven-block center, the highest score wins. Tied leaders share the win.
+- The center opens once the four outer towers fall. It has four 1-point blocks above three 5-point blocks, for 19 points total. After it falls, the highest score wins. Tied leaders share the win.
 
 Run `npm test` to check the rules engine.

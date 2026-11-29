@@ -16,7 +16,7 @@ export function newGame(code, player) {
   return {
     code, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
-    move: null, duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
+    move: null, recentMoves: [], duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
     winnerIds: [],
   };
 }
@@ -77,6 +77,7 @@ function start(game) {
   const layout = layoutFor(game.layout);
   game.players.forEach((player, seat) => {
     player.square = layout.starts[seat];
+    player.headingFrom = null;
     player.ones = 0;
     player.bases = 0;
   });
@@ -85,6 +86,7 @@ function start(game) {
   game.phase = 'turn';
   game.landmarks = makeLandmarks();
   game.move = null;
+  game.recentMoves = [];
   game.duel = null;
   game.lastDuel = null;
   game.lastRoll = null;
@@ -126,7 +128,7 @@ function attack(game, seat, rng) {
   const center = game.landmarks.at(-1);
   if (center.locked && game.landmarks.slice(0, -1).every((site) => !site.blocks.length)) {
     center.locked = false;
-    center.blocks = blocksFor(center.capacity);
+    center.blocks = blocksFor(center.capacity, center.redBlocks);
     log(game, center.name + ' is open. The final tower rises!');
   }
   if (!center.locked && !center.blocks.length) {
@@ -178,6 +180,10 @@ function commitPath(game, seat, path) {
   }
   const player = game.players[movement.pawn];
   player.square = visited.at(-1);
+  player.headingFrom = visited.at(-2);
+  game.recentMoves ??= [];
+  game.recentMoves.push({ serial: game.version + 1, seat: movement.pawn, path: visited });
+  if (game.recentMoves.length > 8) game.recentMoves.shift();
   log(game, movement.shove
     ? game.players[seat].name + ' sent ' + player.name + ' to ' + layout.label(player.square) + '.'
     : player.name + ' moved to ' + layout.label(player.square) + '.');

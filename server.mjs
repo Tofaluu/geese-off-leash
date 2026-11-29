@@ -18,6 +18,7 @@ const files = new Map([
   ['/game.css', ['game.css', 'text/css']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/board.mjs', ['board.mjs', 'text/javascript']],
+  ['/goose-model.mjs', ['goose-model.mjs', 'text/javascript']],
   ['/goose.png', ['goose.png', 'image/png']],
 ]);
 
