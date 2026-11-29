@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, addPlayer, newGame, publicGame } from './game.mjs';
-import { ATTACK_FACES, legalSteps, points } from './public/board.mjs';
+import { ATTACK_FACES, layoutFor, legalSteps, points } from './public/board.mjs';
 
 function run(game, seat, type, fields = {}, rolls = []) {
   act(game, seat, { type, version: game.version, ...fields }, (max) => {
@@ -20,12 +20,12 @@ function fixture() {
   return game;
 }
 
-test('movement uses the full roll, rejects repeats and clashes on an ordinary square', () => {
+test('movement uses the full roll, rejects repeats and clashes on an ordinary trail space', () => {
   const game = fixture();
   game.players[1].square = 10;
   run(game, 0, 'roll', {}, [1]);
   assert.throws(() => run(game, 0, 'path', { path: [1] }), /full distance/);
-  assert.throws(() => run(game, 0, 'path', { path: [1, 0] }), /adjacent squares/);
+  assert.throws(() => run(game, 0, 'path', { path: [1, 0] }), /connected spaces/);
   run(game, 0, 'path', { path: [1, 10] });
   assert.equal(game.phase, 'duel');
   assert.deepEqual(game.duel.seats, [0, 1]);
@@ -49,9 +49,9 @@ test('both dice reveal together, ties reroll, and the winner moves the loser by 
   run(game, 1, 'ready', { number: number + 1 });
   run(game, 0, 'ready', { number: number + 1 }, [1, 5]);
   assert.deepEqual(game.move, { actor: 1, pawn: 0, distance: 2, shove: true });
-  assert.throws(() => run(game, 0, 'path', { path: [2, 3] }), /not your move/);
-  run(game, 1, 'path', { path: [2, 3] });
-  assert.equal(game.players[0].square, 3);
+  assert.throws(() => run(game, 0, 'path', { path: [10, 11] }), /not your move/);
+  run(game, 1, 'path', { path: [10, 11] });
+  assert.equal(game.players[0].square, 11);
   assert.equal(game.active, 1);
 });
 
@@ -97,7 +97,22 @@ test('four outer landmarks unlock a seven-block final tower and top score wins',
   assert.equal(points(game.players[0]), 0);
 });
 
-test('the path can turn at a wall to complete an exact shove', () => {
-  assert.ok(legalSteps([1, 0], 5).includes(9));
-  assert.ok(!legalSteps([1, 0], 5).includes(1));
+test('the trail permits only drawn connections and filters out premature dead ends', () => {
+  const layout = layoutFor('trails');
+  assert.deepEqual(legalSteps([20], 1, layout).sort((a, b) => a - b), [1, 3, 11]);
+  assert.ok(legalSteps([28], 1, layout).includes(57));
+  assert.ok(!legalSteps([28], 2, layout).includes(57));
+  assert.ok(legalSteps([1, 0], 5, layout).includes(9));
+  assert.ok(!legalSteps([1, 0], 5, layout).includes(1));
+  for (const { id } of layout.spaces) {
+    assert.ok(legalSteps([id], 6, layout).length > 0, layout.label(id) + ' needs a full d6 route');
+  }
+});
+
+test('a saved grid game keeps its original movement rules', () => {
+  const game = fixture();
+  delete game.layout;
+  run(game, 0, 'roll', {}, [1]);
+  run(game, 0, 'path', { path: [1, 2] });
+  assert.equal(game.players[0].square, 2);
 });

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { ATTACK_FACES, CORNERS, blocksFor, coordinate, legalSteps, makeLandmarks, points } from './public/board.mjs';
+import { ATTACK_FACES, blocksFor, layoutFor, legalSteps, makeLandmarks, points } from './public/board.mjs';
 
 export class RuleError extends Error {
   constructor(message, status = 409) {
@@ -14,7 +14,7 @@ function requireRule(condition, message) {
 
 export function newGame(code, player) {
   return {
-    code, version: 0, phase: 'lobby', players: [player], active: 0,
+    code, layout: 'trails', version: 0, phase: 'lobby', players: [player], active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
     move: null, duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
     shovedActive: false, winnerIds: [],
@@ -63,7 +63,7 @@ function afterArrival(game, seat) {
   if (opponent !== -1) {
     game.phase = 'duel';
     game.duel = { number: ++game.duelNumber, seats: [seat, opponent], ready: {} };
-    log(game, player.name + ' and ' + game.players[opponent].name + ' clash at ' + coordinate(player.square) + '.');
+    log(game, player.name + ' and ' + game.players[opponent].name + ' clash at ' + layoutFor(game.layout).label(player.square) + '.');
     return;
   }
   game.duel = null;
@@ -75,8 +75,9 @@ function afterArrival(game, seat) {
 }
 
 function start(game) {
+  const layout = layoutFor(game.layout);
   game.players.forEach((player, seat) => {
-    player.square = CORNERS[seat];
+    player.square = layout.starts[seat];
     player.ones = 0;
     player.bases = 0;
   });
@@ -161,23 +162,24 @@ function readyDuel(game, seat, number, rng) {
   game.duel = null;
   game.move = { actor: winner, pawn: loser, distance, shove: true };
   game.shovedActive ||= loser === game.active;
-  log(game, words + ' ' + game.players[winner].name + ' chooses a ' + distance + '-square shove.');
+  log(game, words + ' ' + game.players[winner].name + ' chooses a ' + distance + '-space shove.');
 }
 
 function commitPath(game, seat, path) {
   const movement = game.move;
+  const layout = layoutFor(game.layout);
   requireRule((game.phase === 'move' || game.phase === 'shove') && movement.actor === seat, 'It is not your move.');
   requireRule(Array.isArray(path) && path.length === movement.distance, 'Use the full distance shown on the die.');
   const visited = [game.players[movement.pawn].square];
   for (const square of path) {
-    requireRule(legalSteps(visited, movement.distance - visited.length + 1).includes(square), 'Choose adjacent squares without repeating a square.');
+    requireRule(legalSteps(visited, movement.distance - visited.length + 1, layout).includes(square), 'Follow connected spaces without visiting one twice.');
     visited.push(square);
   }
   const player = game.players[movement.pawn];
   player.square = visited.at(-1);
   log(game, movement.shove
-    ? game.players[seat].name + ' sent ' + player.name + ' to ' + coordinate(player.square) + '.'
-    : player.name + ' moved to ' + coordinate(player.square) + '.');
+    ? game.players[seat].name + ' sent ' + player.name + ' to ' + layout.label(player.square) + '.'
+    : player.name + ' moved to ' + layout.label(player.square) + '.');
   afterArrival(game, movement.pawn);
 }
 

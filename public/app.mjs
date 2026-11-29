@@ -1,4 +1,4 @@
-import { ATTACK_FACES, CORNERS, SIZE, coordinate, legalSteps, makeLandmarks } from './board.mjs';
+import { ATTACK_FACES, layoutFor, legalSteps, makeLandmarks } from './board.mjs';
 
 const board = document.querySelector('#board');
 const controls = document.querySelector('#controls');
@@ -218,46 +218,82 @@ function pawn(player, index) {
 }
 
 function chooseSquare(square) {
-  const old = route.at(-1) ?? game.players[game.move.pawn].square;
   route.push(square);
   renderBoard();
   renderControls();
   const target = board.querySelector('.available') || controls.querySelector('#confirm-path');
   if (document.activeElement === document.body) target?.focus({ preventScroll: true });
-  if (old !== square) say();
+  say();
+}
+
+function currentLayout() {
+  return layoutFor(game ? game.layout : 'trails');
+}
+
+function drawTrails(tiles, layout, path, choices) {
+  const spots = new Map(layout.spaces.map((space) => [space.id, space]));
+  const key = (a, b) => Math.min(a, b) + '-' + Math.max(a, b);
+  const selected = new Set(path.slice(1).map((id, index) => key(path[index], id)));
+  const offered = new Set(choices.map((id) => key(path.at(-1), id)));
+  for (const [a, b] of layout.edges) {
+    const from = spots.get(a);
+    const to = spots.get(b);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const edge = el('i', 'trail-edge');
+    edge.setAttribute('aria-hidden', 'true');
+    edge.classList.toggle('selected', selected.has(key(a, b)));
+    edge.classList.toggle('offered', offered.has(key(a, b)));
+    edge.style.left = 100 * from.x / layout.width + '%';
+    edge.style.top = 100 * from.y / layout.height + '%';
+    edge.style.width = 100 * Math.hypot(dx, dy) / layout.width + '%';
+    edge.style.transform = 'translateY(-50%) rotate(' + Math.atan2(dy, dx) + 'rad)';
+    tiles.append(edge);
+  }
 }
 
 function renderBoard() {
+  const layout = currentLayout();
+  const isTrail = layout.kind === 'trails';
+  board.closest('.board-frame').dataset.layout = layout.kind;
+  board.setAttribute('aria-label', isTrail ? 'Campus paths and junctions' : 'Nine by nine campus board');
+  document.querySelector('#trail-legend').hidden = !isTrail;
   const sites = game?.landmarks || makeLandmarks();
   const players = game?.players || [];
   const movement = game?.move;
   const origin = movement ? players[movement.pawn].square : null;
-  const choices = movement?.actor === (game ? seat() : -1)
-    ? legalSteps([origin, ...route], movement.distance - route.length) : [];
+  const choosing = movement && movement.actor === seat();
+  const path = choosing ? [origin, ...route] : [];
+  const choices = choosing ? legalSteps(path, movement.distance - route.length, layout) : [];
   const remaining = sites.slice(0, -1).filter((site) => site.blocks.length).length;
   document.querySelector('#objective').textContent = remaining
     ? remaining + ' outer ' + (remaining === 1 ? 'tower' : 'towers') + ' standing'
     : sites.at(-1).blocks.length ? 'Final tower open' : 'All towers down';
   const tiles = document.createDocumentFragment();
-  for (let square = 0; square < SIZE * SIZE; square++) {
+  if (isTrail) drawTrails(tiles, layout, path, choices);
+  for (const { id: square, x, y } of layout.spaces) {
     const site = sites.find((entry) => entry.square === square);
     const occupants = players.filter((player) => player.square === square);
     const available = choices.includes(square);
     const classes = ['tile'];
     if (square % 2) classes.push('alt');
-    if (CORNERS.includes(square)) classes.push('corner');
+    if (layout.starts.includes(square)) classes.push('corner');
     if (site) classes.push('site', site.locked ? 'locked' : site.blocks.length ? 'standing' : 'ruin');
     if (available) classes.push('available');
     if (square === origin) classes.push('origin');
     const step = route.indexOf(square);
     if (step >= 0) classes.push('preview-path');
     const tile = el(available ? 'button' : 'div', classes.join(' '));
+    if (isTrail) {
+      tile.style.left = 100 * x / layout.width + '%';
+      tile.style.top = 100 * y / layout.height + '%';
+    }
     if (available) {
       tile.type = 'button';
       tile.addEventListener('click', () => chooseSquare(square));
     }
     if (step >= 0) tile.dataset.step = step + 1;
-    const label = [coordinate(square)];
+    const label = [layout.label(square)];
     if (site) {
       label.push(site.name + ' · ' + (site.locked ? 'locked' : site.blocks.length ? site.blocks.length + ' blocks' : 'destroyed'));
       if (site.blocks.length) {
@@ -363,8 +399,8 @@ function renderControls() {
         : yours ? 'Choose your path' : players[actor].name + ' is moving';
       const subject = shove ? 'Move ' + players[moved].name : 'Move your goose';
       const hint = yours
-        ? left ? subject + ' · ' + left + ' of ' + distance + ' squares to go. Tap a highlighted square.' : 'Path ready. Confirm to land at ' + coordinate(route.at(-1)) + '.'
-        : (shove ? players[moved].name + ' is being shoved' : 'The movement die rolled ' + distance) + (shove ? ' ' + distance + ' squares.' : '.');
+        ? left ? subject + ' · ' + left + ' of ' + distance + ' spaces to go. Tap a highlighted space.' : 'Path ready. Confirm to land at ' + currentLayout().label(route.at(-1)) + '.'
+        : (shove ? players[moved].name + ' is being shoved' : 'The movement die rolled ' + distance) + (shove ? ' ' + distance + ' spaces.' : '.');
       const items = [];
       if (yours) {
         const confirm = button(shove ? 'Confirm shove' : 'Confirm move', () => perform('path', { path: route }), 'primary', !!left);
