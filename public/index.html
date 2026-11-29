@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eeeadd">
+  <meta name="theme-color" content="#131e18">
   <meta name="description" content="A 2–4 player campus board game. Roll, clash, and knock down landmarks.">
   <title>Geese Off Leash! · Campus board game</title>
   <link rel="icon" href="/goose.png">
@@ -16,9 +16,11 @@
 <body>
   <header class="masthead">
     <a class="wordmark" href="/" aria-label="Geese Off Leash home"><img src="/goose.png" width="44" height="44" alt="">Geese Off Leash!</a>
-    <button id="rules-button" type="button" class="button quiet">How to play</button>
+    <div class="masthead-actions">
+      <button id="activity-button" type="button" class="button quiet" hidden>Activity</button>
+      <button id="rules-button" type="button" class="button quiet">How to play</button>
+    </div>
   </header>
-  <section id="turn-banner" class="turn-banner" aria-label="Current turn" hidden></section>
   <main class="shell">
     <section class="table" aria-labelledby="board-title">
       <div class="board-head">
@@ -28,7 +30,7 @@
         </div>
         <p id="objective" class="objective"></p>
       </div>
-      <div class="board-frame">
+      <div class="board-stage"><div class="board-frame">
         <div class="coordinates letters" aria-hidden="true"><span></span><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span><span>G</span><span>H</span><span>I</span></div>
         <div class="board-middle">
           <div class="coordinates numbers" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div>
@@ -36,7 +38,7 @@
           <div id="board-draft" class="board-draft" aria-hidden="true"></div>
           <div id="board-motion" class="board-motion" aria-hidden="true"></div>
         </div>
-      </div>
+      </div></div>
       <div class="legend" aria-label="Board legend">
         <span id="trail-legend"><i class="trail-swatch"></i> Connected spaces</span>
         <span><i class="piece upper"></i> 1-point block</span>
@@ -45,19 +47,23 @@
       </div>
     </section>
     <aside class="turn-side" aria-label="Game controls">
+      <section id="flock" class="panel flock" aria-label="Flock and current turn" hidden></section>
       <section id="controls" class="controls" aria-label="Room and turn controls"></section>
       <section id="dice-tray" class="dice-tray" aria-label="Dice tray" hidden></section>
       <p id="announcement" role="status" class="visually-hidden"></p>
       <p id="message" class="message" role="status" hidden></p>
     </aside>
-    <aside id="room-details" class="details" aria-label="Scores and activity" hidden></aside>
+    <aside id="room-details" class="details" aria-label="Table activity" hidden></aside>
   </main>
   <footer class="foot">Geese Off Leash! <span>·</span> Tabletop playtest</footer>
+  <dialog id="activity-dialog" aria-labelledby="activity-dialog-title">
+    <div class="dialog-head"><h2 id="activity-dialog-title">Table activity</h2><form method="dialog"><button class="button quiet">Close</button></form></div>
+  </dialog>
   <dialog id="rules">
     <div class="dialog-head"><h2>How to play</h2><form method="dialog"><button class="button quiet">Close</button></form></div>
     <ol class="rules-list">
       <li><strong>Move.</strong> Roll a d6 and follow the marked paths for exactly that many spaces. Each step or undo is visible to the room as you plan. You can use each space only once per move, including your starting space. Confirm your path to land and trigger any effects.</li>
-      <li><strong>Clash.</strong> When two geese share a landing space, both tap Roll d6. The dice reveal together. Ties reroll. The winner shoves the loser along a connected path for the exact number the loser rolled. At a standing landmark, the winner then rolls the attack die, even if they were defending. The shove can trigger another roll-off.</li>
+      <li><strong>Clash.</strong> When two geese share a landing space, both tap Roll d6. The dice reveal together. Ties reroll. The winner shoves the loser the number of spaces the loser rolled. A goose stops early if it reaches a starting spot. At a standing landmark, the winner then rolls the attack die, even if they were defending. The shove can trigger another roll-off.</li>
       <li><strong>Hit a landmark.</strong> Finish your move on the exact space of a standing landmark and roll the attack die that turn. On later turns, if you’re still on a standing landmark, you may attack once or move away. If a shove sends you onto an empty landmark, you can attack there on your next turn.</li>
       <li><strong>Collect blocks.</strong> The attack die has faces <span id="attack-faces">−1, 0, 1, 1, 2, 3</span>. Positive rolls take up to that many blocks from the top. On −1, return one collected 1-point block to the top. If you have only 5-point blocks, return one under the stack. If the tower is full or you have no blocks, nothing happens. A 0 also does nothing.</li>
       <li><strong>Win.</strong> Knock down the four outer towers to open the seven-block Davis Centre. Its three bottom blocks are worth 5 points each. Once it falls, the most points wins. Players tied for the highest score share the win.</li>

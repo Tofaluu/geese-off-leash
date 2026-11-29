@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, addPlayer, newGame, previewPath, publicGame } from './game.mjs';
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, points } from './public/board.mjs';
-import { cpuAction, cpuSeatForAction } from './cpu.mjs';
+import { cpuAction, cpuSeatForAction, cpuStep } from './cpu.mjs';
 
 function run(game, seat, type, fields = {}, rolls = []) {
   act(game, seat, { type, version: game.version, ...fields }, (max) => {
@@ -78,6 +78,58 @@ test('both dice reveal together, ties reroll, and the winner moves the loser by 
   run(game, 1, 'path', { path: [10, 11] });
   assert.equal(game.players[0].square, 11);
   assert.equal(game.active, 1);
+});
+
+test('a shove stops at a starting spot even with die steps left', () => {
+  const game = fixture();
+  game.players[1].square = 1;
+  run(game, 0, 'roll', {}, [0]);
+  run(game, 0, 'path', { path: [1] });
+  const { number } = game.duel;
+  run(game, 0, 'ready', { number });
+  run(game, 1, 'ready', { number }, [5, 2]);
+  assert.equal(game.move.distance, 3);
+  assert.throws(() => run(game, 0, 'path', { path: [10] }), /full distance/);
+  assert.throws(() => previewPath(game, 0, { version: game.version, path: [0, 9] }), /past a starting spot/);
+  run(game, 0, 'path', { path: [0] });
+  assert.equal(game.players[1].square, 0);
+  assert.equal(game.active, 1);
+});
+
+test('the CPU previews one route step at a time before its committed move', () => {
+  const game = fixture(DEFAULT_LAYOUT);
+  game.players[0].cpu = true;
+  run(game, 0, 'roll', {}, [2]);
+  const initial = game.players[0].square;
+  for (let step = 1; step <= 3; step++) {
+    const action = cpuStep(game, 0);
+    assert.equal(action.type, 'preview');
+    assert.equal(action.path.length, step);
+    previewPath(game, 0, action);
+    assert.equal(game.players[0].square, initial);
+  }
+  const action = cpuStep(game, 0);
+  assert.equal(action.type, 'path');
+  run(game, 0, action.type, { path: action.path });
+  assert.equal(game.players[0].square, action.path.at(-1));
+  assert.equal(game.draft, null);
+});
+
+test('two CPU players get independent rolls on a contested space', () => {
+  const game = fixture();
+  game.players.push({ id: 'cpu-2', name: 'Library Goose', square: 1, cpu: true });
+  game.players[1].cpu = true;
+  game.players[1].square = 0;
+  game.active = 1;
+  run(game, 1, 'roll', {}, [0]);
+  run(game, 1, 'path', { path: [1] });
+  const first = cpuSeatForAction(game);
+  run(game, first, 'ready', { number: game.duel.number });
+  assert.equal(game.lastDuel, null);
+  const second = cpuSeatForAction(game);
+  assert.notEqual(first, second);
+  run(game, second, 'ready', { number: game.duel.number }, [2, 4]);
+  assert.deepEqual(game.lastDuel.values, [3, 5]);
 });
 
 test('a landmark attack follows an exact landing and can repeat on a later turn while staying', () => {

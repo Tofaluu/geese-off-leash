@@ -4,9 +4,13 @@ import { paintGoose } from './goose-model.mjs';
 const board = document.querySelector('#board');
 const boardMotion = document.querySelector('#board-motion');
 const boardDraft = document.querySelector('#board-draft');
-const turnBanner = document.querySelector('#turn-banner');
 const controls = document.querySelector('#controls');
+const flock = document.querySelector('#flock');
 const details = document.querySelector('#room-details');
+const shell = document.querySelector('.shell');
+const activityButton = document.querySelector('#activity-button');
+const activityDialog = document.querySelector('#activity-dialog');
+const compactLayout = matchMedia('(max-width: 739px)');
 const message = document.querySelector('#message');
 const diceTray = document.querySelector('#dice-tray');
 const colors = ['#356754', '#765027', '#4b68a0', '#9d453b'];
@@ -21,7 +25,7 @@ let connected = true;
 let pollTimer;
 let shareFallback = false;
 let shownDice = '';
-let shownRolls = {};
+let shownRoll;
 let shownDuel = 0;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let motionQueue = [];
@@ -106,7 +110,10 @@ function setGame(next) {
   if (game && next.version === game.version) {
     if ((next.draft?.revision ?? 0) > (game.draft?.revision ?? 0)) {
       game.draft = next.draft;
-      if (game.move?.actor !== seat()) renderBoard();
+      if (game.move?.actor !== seat()) {
+        renderBoard();
+        renderControls();
+      }
     }
     return;
   }
@@ -122,7 +129,7 @@ function setGame(next) {
   }
   if (game?.phase === 'finished' && !next.lastRoll) {
     shownDice = '';
-    shownRolls = {};
+    shownRoll = undefined;
   }
   route = next.move?.actor === next.players.findIndex((player) => player.id === next.viewer)
     ? [...(next.draft?.path || [])] : [];
@@ -223,7 +230,8 @@ async function enter(event) {
   say();
   for (const submit of form.querySelectorAll('button[type="submit"]')) submit.disabled = true;
   try {
-    const result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name, solo });
+    const cpuCount = solo ? Number(data.get('cpu-count')) : undefined;
+    const result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name, solo, cpuCount });
     code = result.game.code;
     token = result.token;
     rememberToken(code, token);
@@ -265,9 +273,20 @@ function renderEntry() {
   submit.type = 'submit';
   form.append(submit);
   if (mode === 'host') {
+    const soloOptions = el('div', 'solo-options');
+    const label = el('label', '', 'CPU opponents');
+    const count = el('select');
+    count.name = 'cpu-count';
+    for (const number of [1, 2, 3]) {
+      const option = el('option', '', String(number));
+      option.value = String(number);
+      count.append(option);
+    }
+    label.append(count);
     const solo = button('Play vs CPU');
     Object.assign(solo, { type: 'submit', value: 'cpu', formNoValidate: true });
-    form.append(solo);
+    soloOptions.append(label, solo);
+    form.append(soloOptions);
   }
   form.addEventListener('submit', enter);
   controls.append(modes, form);
@@ -469,7 +488,7 @@ function renderBoard() {
   const choosing = movement && movement.actor === seat();
   const preview = movement ? displayedRoute() : [];
   const path = movement ? [origin, ...preview] : [];
-  const choices = choosing ? legalSteps(path, movement.distance - preview.length, layout) : [];
+  const choices = choosing ? legalSteps(path, movement.distance - preview.length, layout, movement.shove) : [];
   const hasDraftPiece = drawDraftGoose(layout, movement, origin, preview);
   const remaining = sites.slice(0, -1).filter((site) => site.blocks.length).length;
   document.querySelector('#objective').textContent = remaining
@@ -515,7 +534,13 @@ function renderBoard() {
       } else {
         tile.append(el('span', 'site-mark', site.locked ? '×' : '–'));
       }
-      tile.append(el('span', 'site-name', site.short));
+      const name = el('span', 'site-name', site.short);
+      if (site.blocks.at(-1) === 5) {
+        name.append(el('small', 'site-value', '5 pts'));
+        tile.classList.add('red-exposed');
+        label.push('5-point block exposed');
+      }
+      tile.append(name);
     }
     if (occupants.length) {
       const row = el('span', 'pawn-row');
@@ -563,8 +588,8 @@ function panel(title, hint, items = []) {
   }
 }
 
-function dieCard({ title, caption, type = 'move', value, face, tumble = false, waiting = false }) {
-  const card = el('div', 'die-card');
+function dieCard({ title, caption, type = 'move', value, face, tumble = false, waiting = false, previous = false }) {
+  const card = el('div', 'die-card' + (previous ? ' last-die' : ''));
   const visual = el('span', 'die-view' + (waiting ? ' waiting' : ''));
   visual.setAttribute('aria-hidden', 'true');
   const cube = el('span', 'die-cube' + (tumble ? ' tumbling' : '') + (type === 'attack' ? ' attack-cube' : ''));
@@ -587,7 +612,7 @@ function dieCard({ title, caption, type = 'move', value, face, tumble = false, w
   });
   visual.append(cube);
   const faceValue = value === -1 ? '−1' : value;
-  const description = value === undefined ? caption : 'Rolled ' + faceValue;
+  const description = value === undefined ? caption : (caption ? caption + ' · ' : '') + 'Rolled ' + faceValue;
   const label = el('span', 'die-label');
   label.append(el('strong', '', title), el('small', '', description));
   card.append(visual, label);
@@ -598,15 +623,17 @@ function renderDice() {
   diceTray.hidden = !game?.turn;
   if (diceTray.hidden) {
     shownDice = '';
-    shownRolls = {};
+    shownRoll = undefined;
     shownDuel = 0;
     return;
   }
 
   const roll = game.lastRoll;
   const rollKey = (event) => event?.serial ?? (event && event.value + ':' + event.seat);
-  const newRoll = roll && rollKey(roll) !== rollKey(shownRolls[roll.kind]);
-  if (roll) shownRolls[roll.kind] = roll;
+  const newRoll = roll && rollKey(roll) !== shownRoll;
+  shownRoll = rollKey(roll);
+  const you = seat();
+  const owner = (index, die) => index === you ? 'Your ' + die : game.players[index].name + '’s ' + die;
   const duelResult = game.lastDuel;
   const duel = game.duel;
   const inClash = duel || game.phase === 'shove' && duelResult;
@@ -617,22 +644,32 @@ function renderDice() {
       duel.seats.every((index, i) => index === duelResult.seats[i]);
     const result = !duel || lastRoundTied ? duelResult : null;
     entries = (duel ?? result).seats.map((seat, index) => ({
-      title: game.players[seat].name,
-      caption: duel?.ready.includes(String(seat)) ? 'Die ready' : 'Waiting to roll',
+      title: owner(seat, 'roll-off die'),
+      caption: result ? '' : duel?.ready.includes(String(seat)) ? 'Die ready' : 'Waiting to roll',
       waiting: !result, value: result?.values[index],
       tumble: !!result && shownDuel !== result.number,
       key: result?.number,
     }));
     if (result) shownDuel = result.number;
   } else {
-    entries = ['move', 'attack'].map((type) => {
-      const latest = shownRolls[type];
-      return {
-        title: type === 'move' ? 'Movement d6' : 'Attack die',
-        caption: 'Ready to roll', type, value: latest?.value, face: latest?.face,
-        key: rollKey(latest), tumble: !!shownDice && newRoll && roll.kind === type,
-      };
-    });
+    const actor = game.move?.actor ?? game.active;
+    const site = standingLandmarkAt(game.landmarks, game.players[actor].square);
+    const type = ['landed', 'duel-attack'].includes(game.phase) || game.phase === 'turn' && site ? 'attack' : 'move';
+    const currentRoll = game.phase === 'move' && roll?.seat === actor && roll.kind === type ? roll : null;
+    entries = game.phase === 'finished' ? [] : [{
+      title: owner(actor, type === 'attack' ? 'attack die' : 'movement die'),
+      caption: currentRoll ? '' : 'Ready to roll',
+      type, value: currentRoll?.value, face: currentRoll?.face, key: rollKey(currentRoll),
+      tumble: !!shownDice && newRoll && !!currentRoll, waiting: !currentRoll,
+    }];
+    if (roll && !currentRoll) {
+      entries.push({
+        title: 'Last roll · ' + (roll.seat === you ? 'You' : game.players[roll.seat].name),
+        caption: roll.kind === 'attack' ? 'Attack' : 'Movement',
+        type: roll.kind, value: roll.value, face: roll.face, key: rollKey(roll),
+        tumble: !!shownDice && newRoll, previous: true,
+      });
+    }
   }
 
   const key = JSON.stringify(entries.map(({ tumble, ...entry }) => entry));
@@ -683,7 +720,8 @@ function renderControls() {
       const attacker = wonDuel ? game.move.actor : game.active;
       const player = players[attacker];
       const site = game.landmarks.find((entry) => entry.square === player.square);
-      if (attacker !== you) return panel(player.name + ' attacks', player.name + ' rolls the attack die at ' + site.name + '.');
+      if (attacker !== you) return panel(player.name + ' attacks',
+        (player.cpu ? 'Getting ready to roll the attack die at ' : 'Rolling the attack die at ') + site.name + '.');
       return panel(wonDuel ? 'You won the attack' : 'You reached ' + site.name,
         'Roll the attack die at ' + site.name + '. ' + site.blocks.length + ' blocks left.', [attack]);
     }
@@ -692,15 +730,21 @@ function renderControls() {
       const { actor, pawn: moved, distance, shove } = game.move;
       const yours = actor === you;
       const left = distance - route.length;
+      const stopsAtStart = shove && currentLayout().starts.includes(route.at(-1));
+      const plannedToStart = shove && currentLayout().starts.includes(game.draft?.path.at(-1));
       const title = shove ? (yours ? 'Choose a shove' : players[actor].name + ' won the roll-off')
         : yours ? 'Choose your path' : players[actor].name + ' is moving';
       const subject = shove ? 'Move ' + players[moved].name : 'Move your goose';
+      const steps = game.draft?.path.length ?? 0;
       const hint = yours
-        ? left ? subject + ' · ' + left + ' of ' + distance + ' spaces to go. Tap a highlighted space.' : 'Path ready. Confirm to land at ' + currentLayout().label(route.at(-1)) + '.'
-        : players[actor].name + ' is choosing a ' + distance + '-space ' + (shove ? 'shove.' : 'path.');
+        ? stopsAtStart ? 'Starting spot reached. Confirm to stop there.'
+          : left ? subject + ' · ' + left + ' of ' + distance + ' spaces to go. Tap a highlighted space.' : 'Path ready. Confirm to land at ' + currentLayout().label(route.at(-1)) + '.'
+        : steps === distance || plannedToStart ? 'Route ready. Waiting for confirmation.'
+          : steps ? 'Planning the route · ' + steps + ' of ' + distance + ' spaces.'
+            : 'Choosing a ' + distance + '-space ' + (shove ? 'shove.' : 'path.');
       const items = [];
       if (yours) {
-        const confirm = button(shove ? 'Confirm shove' : 'Confirm move', () => perform('path', { path: route }), 'primary', !!left);
+        const confirm = button(shove ? 'Confirm shove' : 'Confirm move', () => perform('path', { path: route }), 'primary', !!left && !stopsAtStart);
         confirm.id = 'confirm-path';
         items.push(confirm, button('Undo step', () => {
           if (pending) return;
@@ -713,8 +757,14 @@ function renderControls() {
       return;
     }
     default: {
-      if (!yourTurn) return panel('Waiting to move', 'Wait for ' + active.name + ' to roll.');
       const site = standingLandmarkAt(game.landmarks, active.square);
+      if (!yourTurn) {
+        if (active.cpu) return panel(
+          site ? active.name + ' eyes the tower' : active.name + ' is getting ready',
+          site ? 'Preparing to roll the attack die.' : 'Preparing to roll the movement die.',
+        );
+        return panel('Waiting to move', 'Wait for ' + active.name + ' to roll.');
+      }
       const roll = button('Roll to move', () => perform('roll'), site ? '' : 'primary');
       if (site) return panel('Landmark attack', 'You’re on ' + site.name + '. Roll the attack die or move away.', [attack, roll]);
       panel('Movement', 'Roll a d6, then choose a path on the board.', [roll]);
@@ -723,9 +773,13 @@ function renderControls() {
 }
 
 function renderDetails() {
+  flock.hidden = !game;
   details.hidden = !game;
+  activityButton.hidden = !game || !compactLayout.matches;
   if (!game) return;
-  const players = el('section', 'panel');
+  const title = el('div', 'flock-heading');
+  title.append(el('h2', '', 'Flock'));
+  if (game.turn) title.append(el('span', 'turn-number', game.phase === 'finished' ? 'Game over' : 'Turn ' + game.turn));
   const roster = el('ul', 'roster');
   game.players.forEach((player, index) => {
     const item = el('li');
@@ -734,46 +788,29 @@ function renderDetails() {
     if (game.viewer === player.id) flags.push('You');
     if (index === 0) flags.push('Host');
     if (player.cpu) flags.push('CPU');
-    if (game.turn && game.phase !== 'finished' && index === game.active) flags.push('Current turn');
-    if (flags.length) name.append(el('small', '', flags.join(' · ')));
+    if (flags.length) name.append(el('small', 'player-role', flags.join(' · ')));
+    if (game.turn && game.phase !== 'finished' && index === game.active) {
+      item.setAttribute('aria-current', 'step');
+      name.append(el('small', 'turn-badge', player.id === game.viewer ? 'Your turn' : 'Playing'));
+    }
     const score = el('span', 'score', player.points + ' pts');
     score.title = player.ones + ' one-point blocks and ' + player.bases + ' five-point blocks';
     item.append(pawn(player, index), name, score);
     roster.append(item);
   });
-  players.append(el('h2', '', 'Flock'), roster);
+  flock.replaceChildren(title, roster);
   const feed = el('section', 'panel');
   const log = el('ol', 'log');
   for (const event of game.activity) log.append(el('li', '', event));
-  feed.append(el('h2', '', 'Table log'), game.activity.length ? log : el('p', '', 'Rolls and scores appear here when the game begins.'));
-  details.replaceChildren(players, feed);
+  feed.append(el('h2', 'log-title', 'Table log'), game.activity.length ? log : el('p', '', 'Rolls and scores appear here when the game begins.'));
+  details.replaceChildren(feed);
 }
 
-function renderTurn() {
-  turnBanner.hidden = !game?.turn;
-  if (turnBanner.hidden) return;
-  if (game.phase === 'finished') {
-    turnBanner.replaceChildren(el('strong', '', 'Game over'));
-    return;
-  }
-  const player = game.players[game.active];
-  const you = seat();
-  const yours = game.active === you;
-  const heading = el('strong', '', yours ? 'Your turn' : player.name + '’s turn');
-  const number = el('span', 'turn-number', 'Turn ' + game.turn);
-  const content = [pawn(player, game.active), heading, number];
-  if (game.phase === 'duel') {
-    const pair = game.duel.seats.map((index) => game.players[index].name).join(' and ');
-    content.push(el('span', 'turn-note', pair + ' roll off'));
-  } else if (game.phase === 'shove' || game.phase === 'duel-attack') {
-    const actor = game.move.actor;
-    if (actor !== game.active) {
-      const verb = game.phase === 'shove' ? ' choose the shove' : ' roll the attack die';
-      const text = actor === you ? 'You' + verb : game.players[actor].name + (game.phase === 'shove' ? ' chooses the shove' : ' rolls the attack die');
-      content.push(el('span', 'turn-note', text));
-    }
-  }
-  turnBanner.replaceChildren(...content);
+function placeRoomDetails() {
+  if (!compactLayout.matches && activityDialog.open) activityDialog.close();
+  const parent = compactLayout.matches ? activityDialog : shell;
+  if (details.parentElement !== parent) parent.append(details);
+  activityButton.hidden = !game || !compactLayout.matches;
 }
 
 function render() {
@@ -781,14 +818,20 @@ function render() {
   renderControls();
   renderDice();
   renderDetails();
-  renderTurn();
   const announcement = document.querySelector('#announcement');
-  if (game) announcement.textContent = [turnBanner.querySelector('strong')?.textContent,
-    controls.querySelector('h2').textContent, game.activity[0]].filter(Boolean).join('. ');
+  if (game) {
+    const active = game.players[game.active];
+    const turn = !game.turn ? '' : game.phase === 'finished' ? 'Game over' :
+      active.id === game.viewer ? 'Your turn' : active.name + '’s turn';
+    announcement.textContent = [turn, controls.querySelector('h2').textContent, game.activity[0]].filter(Boolean).join('. ');
+  }
   document.querySelector('#board-subtitle').textContent = game?.turn ? 'Room ' + code : 'University of Waterloo';
 }
 
 document.querySelector('#rules-button').addEventListener('click', () => document.querySelector('#rules').showModal());
+activityButton.addEventListener('click', () => activityDialog.showModal());
+compactLayout.addEventListener('change', placeRoomDetails);
+placeRoomDetails();
 document.querySelector('#attack-faces').textContent = ATTACK_FACES.join(', ').replace('-1', '−1');
 render();
 if (token) poll();

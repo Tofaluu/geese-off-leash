@@ -5,8 +5,8 @@ A browser playtest of a 2–4 player tabletop game set on a fictionalized Univer
 New rooms use two shared crossings that connect three routes through the center of campus. The four outer towers sit along the north and south routes.
 The north spur and south bypass give every shove distance a route to a non-landmark space.
 
-Choose **Play vs CPU** on the opening screen for a solo match against Campus Goose. The computer follows the same dice, movement, and roll-off rules.
-Players see the goose and its path while someone picks or undoes steps. Confirming commits the move. CPU moves also play back space by space.
+Choose **Play vs CPU** on the opening screen for a solo match with one to three CPU opponents. Each CPU follows the same dice, movement, and roll-off rules.
+Players see the goose and its path while someone picks or undoes steps. Confirming commits the move. CPU players pause before rolling, select their routes space by space, and pause again before confirming.
 
 ## Host a playtest on a laptop
 
@@ -19,7 +19,7 @@ Seats are saved in the browser, so players can refresh or return to the same roo
 ## Playtest rules
 
 - Roll a d6 and follow the campus paths for exactly that many connected spaces. Junctions offer different routes. A move cannot visit a space twice. Landing triggers effects.
-- On an occupied space, both players roll d6 and see the results together. Both reroll a tie. The winner sends the loser along a connected path for the exact number the loser rolled. At a standing landmark, the winner rolls the attack die after the shove, including when the winner was defending. A shove can cause another roll-off.
+- On an occupied space, both players roll d6 and see the results together. Both reroll a tie. The winner sends the loser along a connected path for the number the loser rolled. A shove stops early at any starting spot. At a standing landmark, the winner rolls the attack die after the shove, including when the winner was defending. A shove can cause another roll-off.
 - Finish your move on the exact space of a standing landmark to attack that turn. On later turns, you may attack again or move away while you remain on a standing landmark. A shove onto an empty landmark lets you attack on your next turn.
 - The attack faces are −1, 0, 1, 1, 2, and 3. Positive rolls take blocks from the top. Each upper block is worth 1 point, and the original base is worth 5. Spending a block on −1 deducts its points. Prefer a 1-point block and otherwise slide a 5-point block under the stack. A full stack or empty player inventory makes −1 a miss.
 - The center opens once the four outer towers fall. It has four 1-point blocks above three 5-point blocks, for 19 points total. After it falls, the highest score wins. Tied leaders share the win.

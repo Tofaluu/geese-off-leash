@@ -105,16 +105,13 @@ export function layoutFor(kind) {
   return kind === 'trails' ? trails : grid;
 }
 
-export function legalSteps(path, remaining, layout) {
+export function legalSteps(path, remaining, layout, stopAtStart = false) {
   const from = path.at(-1);
-  if (remaining < 1) return [];
+  if (remaining < 1 || (stopAtStart && path.length > 1 && layout.starts.includes(from))) return [];
   return layout.neighbors(from).filter((square) =>
-    !path.includes(square) && canContinue([...path, square], remaining - 1, layout),
+    !path.includes(square) && (stopAtStart && layout.starts.includes(square) ||
+      remaining === 1 || legalSteps([...path, square], remaining - 1, layout, stopAtStart).length > 0),
   );
-}
-
-function canContinue(path, remaining, layout) {
-  return remaining === 0 || legalSteps(path, remaining, layout).length > 0;
 }
 
 export function points(player) {

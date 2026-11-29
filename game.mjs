@@ -172,11 +172,14 @@ function checkPath(game, seat, path, complete) {
   const movement = game.move;
   const layout = layoutFor(game.layout);
   requireRule((game.phase === 'move' || game.phase === 'shove') && movement.actor === seat, 'It is not your move.');
-  requireRule(Array.isArray(path) && (complete ? path.length === movement.distance : path.length <= movement.distance),
-    complete ? 'Use the full distance shown on the die.' : 'The preview exceeds the movement roll.');
+  const validLength = Array.isArray(path) && path.length <= movement.distance;
+  const stopsAtStart = validLength && movement.shove && layout.starts.includes(path.at(-1));
+  requireRule(validLength && (!complete || path.length === movement.distance || stopsAtStart),
+    complete ? 'Use the full distance shown on the die, or stop a shove at a starting spot.' : 'The preview exceeds the movement roll.');
   const visited = [game.players[movement.pawn].square];
   for (const square of path) {
-    requireRule(legalSteps(visited, movement.distance - visited.length + 1, layout).includes(square), 'Follow connected spaces without visiting one twice.');
+    requireRule(legalSteps(visited, movement.distance - visited.length + 1, layout, movement.shove).includes(square),
+      'Follow connected spaces without visiting one twice or shoving past a starting spot.');
     visited.push(square);
   }
   return visited;
