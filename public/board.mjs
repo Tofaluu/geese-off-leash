@@ -1,5 +1,5 @@
 export const SIZE = 9;
-export const DEFAULT_LAYOUT = 'campus-spurs';
+export const DEFAULT_LAYOUT = 'campus-shortcut';
 const STARTS = [0, 80, 8, 72];
 export const ATTACK_FACES = [-1, 0, 1, 1, 2, 3];
 export const LANDMARKS = [
@@ -86,10 +86,10 @@ function makeTrailLayout(positions, routes) {
 
 const trails = makeTrailLayout(trailPositions, walks);
 const crossroads = makeTrailLayout(crossroadsPositions, crossroadsWalks);
-const campusSpurs = makeTrailLayout(
-  { ...crossroadsPositions, 12: [590, 66], 38: [438, 759] },
-  [...crossroadsWalks, [11, 12], [30, 38, 56]],
-);
+const campusPositions = { ...crossroadsPositions, 12: [590, 66], 38: [438, 759] };
+const campusWalks = [...crossroadsWalks, [11, 12], [30, 38, 56]];
+const campusSpurs = makeTrailLayout(campusPositions, campusWalks);
+const campusShortcut = makeTrailLayout(campusPositions, [...campusWalks, [38, 27]]);
 
 const grid = {
   kind: 'grid', starts: STARTS,
@@ -100,7 +100,8 @@ const grid = {
 };
 
 export function layoutFor(kind) {
-  if (kind === DEFAULT_LAYOUT) return campusSpurs;
+  if (kind === DEFAULT_LAYOUT) return campusShortcut;
+  if (kind === 'campus-spurs') return campusSpurs;
   if (kind === 'crossroads') return crossroads;
   return kind === 'trails' ? trails : grid;
 }

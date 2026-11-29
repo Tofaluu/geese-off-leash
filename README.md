@@ -6,6 +6,7 @@ A browser playtest of a 2–4 player tabletop game set on a fictionalized Univer
 
 New rooms use two shared crossings that connect three routes through the center of campus. The four outer towers sit along the north and south routes.
 The north spur and south bypass give every shove distance a route to a non-landmark space.
+The SLC bypass also connects to the southwest approach so longer moves can continue out of the loop.
 
 Choose **Play vs CPU** on the opening screen for a solo match with one to three CPU opponents. Each CPU follows the same dice, movement, and roll-off rules.
 Solo matches run in the browser. The standalone HTML works without a server or network connection after download.

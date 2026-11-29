@@ -346,6 +346,20 @@ test('new rooms use shared crossings and every starting or landing space can spe
   }
 });
 
+test('the southwest connection opens a six-step route without changing saved boards', () => {
+  const prefix = [0, 1, 21, 56, 30];
+  const previous = layoutFor('campus-spurs');
+  const layout = layoutFor(DEFAULT_LAYOUT);
+  assert.equal(layout.spaces.length, previous.spaces.length);
+  assert.ok(!legalSteps(prefix, 2, previous).includes(38));
+  assert.ok(legalSteps(prefix, 2, layout).includes(38));
+
+  const game = fixture(DEFAULT_LAYOUT);
+  run(game, 0, 'roll', {}, [5]);
+  run(game, 0, 'path', { path: [1, 21, 56, 30, 38, 27] });
+  assert.equal(game.players[0].square, 27);
+});
+
 test('every exact shove length allows a neutral landing space', () => {
   const layout = layoutFor(DEFAULT_LAYOUT);
   const sites = new Set(LANDMARKS.map((site) => site.square));
