@@ -3,6 +3,8 @@ import { paintGoose } from './goose-model.mjs';
 
 const board = document.querySelector('#board');
 const boardMotion = document.querySelector('#board-motion');
+const boardDraft = document.querySelector('#board-draft');
+const turnBanner = document.querySelector('#turn-banner');
 const controls = document.querySelector('#controls');
 const details = document.querySelector('#room-details');
 const message = document.querySelector('#message');
@@ -24,6 +26,8 @@ let shownDuel = 0;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let motionQueue = [];
 let moving = null;
+let draftToSend;
+let sendingDraft = false;
 
 const pipFaces = [1, 2, 6, 5, 3, 4];
 const pipSlots = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
@@ -92,16 +96,36 @@ function getError(error) {
 
 const roomPath = () => '/api/rooms/' + code;
 
+function displayedRoute() {
+  if (!game?.move) return [];
+  return game.move.actor === seat() ? route : game.draft?.path || [];
+}
+
 function setGame(next) {
-  if (game && next.version <= game.version) return;
+  if (game && next.version < game.version) return;
+  if (game && next.version === game.version) {
+    if ((next.draft?.revision ?? 0) > (game.draft?.revision ?? 0)) {
+      game.draft = next.draft;
+      if (game.move?.actor !== seat()) renderBoard();
+    }
+    return;
+  }
   if (game && next.code === game.code && !motionPreference.matches && !document.hidden) {
-    motionQueue.push(...(next.recentMoves || []).filter((move) => move.serial > game.version));
+    const preview = displayedRoute();
+    for (const move of next.recentMoves || []) {
+      if (move.serial <= game.version) continue;
+      const matchesPreview = move.serial === game.version + 1 && move.seat === game.move?.pawn &&
+        preview.every((space, index) => space === move.path[index + 1]);
+      const unshown = matchesPreview ? move.path.slice(preview.length) : move.path;
+      if (unshown.length > 1) motionQueue.push({ ...move, path: unshown });
+    }
   }
   if (game?.phase === 'finished' && !next.lastRoll) {
     shownDice = '';
     shownRolls = {};
   }
-  if (!game || next.phase !== game.phase || JSON.stringify(next.move) !== JSON.stringify(game.move)) route = [];
+  route = next.move?.actor === next.players.findIndex((player) => player.id === next.viewer)
+    ? [...(next.draft?.path || [])] : [];
   game = next;
   render();
   playMovement();
@@ -113,7 +137,30 @@ function seat() {
 
 function queuePoll() {
   clearTimeout(pollTimer);
-  if (token) pollTimer = setTimeout(poll, 850);
+  const watchingPath = ['move', 'shove'].includes(game?.phase) && game.move.actor !== seat();
+  if (token) pollTimer = setTimeout(poll, watchingPath ? 240 : 750);
+}
+
+async function sendDraft() {
+  if (sendingDraft) return;
+  sendingDraft = true;
+  try {
+    while (draftToSend) {
+      const update = draftToSend;
+      draftToSend = null;
+      if (update.version !== game?.version) continue;
+      try {
+        const data = await request(roomPath() + '/draft', update);
+        setGame(data.game);
+      } catch (error) {
+        if (!draftToSend && update.version === game?.version && !pending && error.status !== 409) {
+          say('Your route preview couldn’t reach the room. You can still confirm the move.', true);
+        }
+      }
+    }
+  } finally {
+    sendingDraft = false;
+  }
 }
 
 async function poll() {
@@ -311,18 +358,28 @@ async function playMovement() {
   } finally {
     goose.remove();
     moving = null;
-    for (const piece of board.querySelectorAll('.board-pawn')) piece.hidden = isInMotion(Number(piece.dataset.seat));
+    for (const piece of board.querySelectorAll('.board-pawn')) {
+      const index = Number(piece.dataset.seat);
+      piece.hidden = isInMotion(index) || boardDraft.firstElementChild?.dataset.seat === piece.dataset.seat;
+    }
     if (motionQueue.length) playMovement();
   }
 }
 
 function chooseSquare(square) {
+  if (pending) return;
   route.push(square);
-  renderBoard();
-  renderControls();
+  updateRoute();
   const target = board.querySelector('.available') || controls.querySelector('#confirm-path');
   if (document.activeElement === document.body) target?.focus({ preventScroll: true });
+}
+
+function updateRoute() {
+  renderBoard();
+  renderControls();
   say();
+  draftToSend = { version: game.version, path: [...route] };
+  sendDraft();
 }
 
 function currentLayout() {
@@ -358,6 +415,47 @@ function drawScenery(tiles) {
   tiles.append(scenery);
 }
 
+function drawDraftGoose(layout, movement, origin, preview) {
+  let piece = boardDraft.firstElementChild;
+  if (layout.kind !== 'trails' || !movement || (!preview.length && !piece)) {
+    boardDraft.replaceChildren();
+    return false;
+  }
+  if (piece && piece.dataset.seat !== String(movement.pawn)) {
+    piece.remove();
+    piece = null;
+  }
+  const player = game.players[movement.pawn];
+  const end = preview.at(-1) ?? origin;
+  const position = (id) => layout.spaces.find((space) => space.id === id);
+  const place = (id) => {
+    const { x, y } = position(id);
+    piece.style.left = 100 * x / layout.width + '%';
+    piece.style.top = 100 * y / layout.height + '%';
+  };
+  if (!piece) {
+    piece = el('span', 'draft-goose');
+    piece.dataset.seat = movement.pawn;
+    piece.dataset.space = origin;
+    piece.dataset.steps = 0;
+    place(origin);
+    boardDraft.append(piece);
+    // Establish the starting position before moving the miniature.
+    piece.getBoundingClientRect();
+  }
+  const before = Number(piece.dataset.space);
+  if (before !== end || !piece.firstElementChild) {
+    const from = preview.length > Number(piece.dataset.steps) ? preview.at(-2) ?? before : before;
+    const direction = from === end ? gooseDirection(layout, player, movement.pawn)
+      : directionBetween(position(from), position(end));
+    piece.replaceChildren(boardGoose(player, movement.pawn, direction));
+    piece.dataset.space = end;
+    place(end);
+  }
+  piece.dataset.steps = preview.length;
+  return true;
+}
+
 function renderBoard() {
   const layout = currentLayout();
   const isTrail = layout.kind === 'trails';
@@ -369,8 +467,10 @@ function renderBoard() {
   const movement = ['move', 'shove'].includes(game?.phase) ? game.move : null;
   const origin = movement ? players[movement.pawn].square : null;
   const choosing = movement && movement.actor === seat();
-  const path = choosing ? [origin, ...route] : [];
-  const choices = choosing ? legalSteps(path, movement.distance - route.length, layout) : [];
+  const preview = movement ? displayedRoute() : [];
+  const path = movement ? [origin, ...preview] : [];
+  const choices = choosing ? legalSteps(path, movement.distance - preview.length, layout) : [];
+  const hasDraftPiece = drawDraftGoose(layout, movement, origin, preview);
   const remaining = sites.slice(0, -1).filter((site) => site.blocks.length).length;
   document.querySelector('#objective').textContent = remaining
     ? remaining + ' outer ' + (remaining === 1 ? 'tower' : 'towers') + ' standing'
@@ -380,7 +480,10 @@ function renderBoard() {
   if (isTrail) drawTrails(tiles, layout, path, choices);
   for (const { id: square, x, y } of layout.spaces) {
     const site = sites.find((entry) => entry.square === square);
-    const occupants = players.filter((player) => player.square === square);
+    const occupants = players.filter((player, index) => {
+      const displaySquare = movement?.pawn === index && !isTrail ? preview.at(-1) ?? origin : player.square;
+      return displaySquare === square;
+    });
     const available = choices.includes(square);
     const classes = ['tile'];
     if (square % 2) classes.push('alt');
@@ -388,7 +491,7 @@ function renderBoard() {
     if (site) classes.push('site', site.locked ? 'locked' : site.blocks.length ? 'standing' : 'ruin');
     if (available) classes.push('available');
     if (square === origin) classes.push('origin');
-    const step = route.indexOf(square);
+    const step = preview.indexOf(square);
     if (step >= 0) classes.push('preview-path');
     const tile = el(available ? 'button' : 'div', classes.join(' '));
     if (isTrail) {
@@ -401,6 +504,7 @@ function renderBoard() {
     }
     if (step >= 0) tile.dataset.step = step + 1;
     const label = [layout.label(square)];
+    if (preview.at(-1) === square) label.push('Preview for ' + players[movement.pawn].name);
     if (site) {
       label.push(site.name + ' · ' + (site.locked ? 'locked' : site.blocks.length ? site.blocks.length + ' blocks' : 'destroyed'));
       if (site.blocks.length) {
@@ -418,7 +522,7 @@ function renderBoard() {
       for (const player of occupants) {
         const index = players.indexOf(player);
         const piece = isTrail ? boardGoose(player, index, gooseDirection(layout, player, index)) : pawn(player, index);
-        piece.hidden = isTrail && isInMotion(index);
+        piece.hidden = isTrail && (isInMotion(index) || hasDraftPiece && movement.pawn === index);
         row.append(piece);
       }
       tile.append(row);
@@ -593,26 +697,27 @@ function renderControls() {
       const subject = shove ? 'Move ' + players[moved].name : 'Move your goose';
       const hint = yours
         ? left ? subject + ' · ' + left + ' of ' + distance + ' spaces to go. Tap a highlighted space.' : 'Path ready. Confirm to land at ' + currentLayout().label(route.at(-1)) + '.'
-        : (shove ? players[moved].name + ' is being shoved' : 'The movement die rolled ' + distance) + (shove ? ' ' + distance + ' spaces.' : '.');
+        : players[actor].name + ' is choosing a ' + distance + '-space ' + (shove ? 'shove.' : 'path.');
       const items = [];
       if (yours) {
         const confirm = button(shove ? 'Confirm shove' : 'Confirm move', () => perform('path', { path: route }), 'primary', !!left);
         confirm.id = 'confirm-path';
         items.push(confirm, button('Undo step', () => {
+          if (pending) return;
           route.pop();
-          renderBoard();
-          renderControls();
+          updateRoute();
+          controls.querySelector('.actions button:last-child:not(:disabled)')?.focus({ preventScroll: true });
         }, '', !route.length));
       }
       panel(title, hint, items);
       return;
     }
     default: {
-      if (!yourTurn) return panel(active.name + '’s turn', 'Wait for ' + active.name + ' to move.');
+      if (!yourTurn) return panel('Waiting to move', 'Wait for ' + active.name + ' to roll.');
       const site = standingLandmarkAt(game.landmarks, active.square);
       const roll = button('Roll to move', () => perform('roll'), site ? '' : 'primary');
-      if (site) return panel('Your turn', 'You’re on ' + site.name + '. Roll the attack die or move away.', [attack, roll]);
-      panel('Your turn', 'Roll a d6, then choose a path on the board.', [roll]);
+      if (site) return panel('Landmark attack', 'You’re on ' + site.name + '. Roll the attack die or move away.', [attack, roll]);
+      panel('Movement', 'Roll a d6, then choose a path on the board.', [roll]);
     }
   }
 }
@@ -644,14 +749,43 @@ function renderDetails() {
   details.replaceChildren(players, feed);
 }
 
+function renderTurn() {
+  turnBanner.hidden = !game?.turn;
+  if (turnBanner.hidden) return;
+  if (game.phase === 'finished') {
+    turnBanner.replaceChildren(el('strong', '', 'Game over'));
+    return;
+  }
+  const player = game.players[game.active];
+  const you = seat();
+  const yours = game.active === you;
+  const heading = el('strong', '', yours ? 'Your turn' : player.name + '’s turn');
+  const number = el('span', 'turn-number', 'Turn ' + game.turn);
+  const content = [pawn(player, game.active), heading, number];
+  if (game.phase === 'duel') {
+    const pair = game.duel.seats.map((index) => game.players[index].name).join(' and ');
+    content.push(el('span', 'turn-note', pair + ' roll off'));
+  } else if (game.phase === 'shove' || game.phase === 'duel-attack') {
+    const actor = game.move.actor;
+    if (actor !== game.active) {
+      const verb = game.phase === 'shove' ? ' choose the shove' : ' roll the attack die';
+      const text = actor === you ? 'You' + verb : game.players[actor].name + (game.phase === 'shove' ? ' chooses the shove' : ' rolls the attack die');
+      content.push(el('span', 'turn-note', text));
+    }
+  }
+  turnBanner.replaceChildren(...content);
+}
+
 function render() {
   renderBoard();
   renderControls();
   renderDice();
   renderDetails();
+  renderTurn();
   const announcement = document.querySelector('#announcement');
-  if (game) announcement.textContent = [controls.querySelector('h2').textContent, game.activity[0]].filter(Boolean).join('. ');
-  document.querySelector('#board-subtitle').textContent = game?.turn ? 'Turn ' + game.turn + ' · Room ' + code : 'University of Waterloo';
+  if (game) announcement.textContent = [turnBanner.querySelector('strong')?.textContent,
+    controls.querySelector('h2').textContent, game.activity[0]].filter(Boolean).join('. ');
+  document.querySelector('#board-subtitle').textContent = game?.turn ? 'Room ' + code : 'University of Waterloo';
 }
 
 document.querySelector('#rules-button').addEventListener('click', () => document.querySelector('#rules').showModal());

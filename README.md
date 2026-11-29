@@ -6,7 +6,7 @@ New rooms use two shared crossings that connect three routes through the center 
 The north spur and south bypass give every shove distance a route to a non-landmark space.
 
 Choose **Play vs CPU** on the opening screen for a solo match against Campus Goose. The computer follows the same dice, movement, and roll-off rules.
-Once a route is confirmed, it plays back space by space for everyone in the room, including CPU moves and shoves.
+Players see the goose and its path while someone picks or undoes steps. Confirming commits the move. CPU moves also play back space by space.
 
 ## Host a playtest on a laptop
 

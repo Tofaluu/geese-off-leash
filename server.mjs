@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, addPlayer, newGame, publicGame, RuleError } from './game.mjs';
+import { act, addPlayer, newGame, previewPath, publicGame, RuleError } from './game.mjs';
 import { cpuAction, cpuSeatForAction } from './cpu.mjs';
 
 const base = dirname(fileURLToPath(import.meta.url));
@@ -148,7 +148,7 @@ async function handle(request, response) {
     save(game);
     return json(response, responseForSeat(game, player), 201);
   }
-  const match = /^\/api\/rooms\/([A-Z2-9]{7})(?:\/(join|act))?$/.exec(path);
+  const match = /^\/api\/rooms\/([A-Z2-9]{7})(?:\/(join|act|draft))?$/.exec(path);
   if (!match) throw new RuleError('Page not found.', 404);
   const [, code, endpoint] = match;
   const body = method === 'POST' ? await readBody(request) : null;
@@ -169,6 +169,9 @@ async function handle(request, response) {
   if (endpoint === 'act' && method === 'POST') {
     act(game, seat, body);
     game.version++;
+    save(game);
+  } else if (endpoint === 'draft' && method === 'POST') {
+    previewPath(game, seat, body);
     save(game);
   } else if (endpoint || method !== 'GET') {
     throw new RuleError('Action not found.', 404);

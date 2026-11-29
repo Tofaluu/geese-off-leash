@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, addPlayer, newGame, publicGame } from './game.mjs';
+import { act, addPlayer, newGame, previewPath, publicGame } from './game.mjs';
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, points } from './public/board.mjs';
 import { cpuAction, cpuSeatForAction } from './cpu.mjs';
 
@@ -33,6 +33,27 @@ test('movement uses the full roll, rejects repeats and clashes on an ordinary tr
   assert.deepEqual(game.duel.seats, [0, 1]);
   assert.equal(game.players[0].headingFrom, 1);
   assert.deepEqual(publicGame(game, 'Sam').recentMoves, [{ serial: game.version, seat: 0, path: [0, 1, 10] }]);
+});
+
+test('preview and undo are visible to the room without moving or resolving a clash until confirm', () => {
+  const game = fixture();
+  game.players[1].square = 10;
+  run(game, 0, 'roll', {}, [1]);
+  const version = game.version;
+  const draft = (path) => previewPath(game, 0, { version, path });
+  assert.throws(() => previewPath(game, 1, { version, path: [1] }), /not your move/);
+  assert.throws(() => draft([1, 0]), /connected spaces/);
+  draft([1, 10]);
+  assert.deepEqual(publicGame(game, 'Cathy').draft, { revision: 1, path: [1, 10] });
+  assert.equal(game.version, version);
+  assert.equal(game.players[0].square, 0);
+  assert.equal(game.phase, 'move');
+  draft([1]);
+  assert.deepEqual(publicGame(game, 'Cathy').draft, { revision: 2, path: [1] });
+  run(game, 0, 'path', { path: [1, 10] });
+  assert.equal(game.draft, null);
+  assert.equal(game.phase, 'duel');
+  assert.throws(() => draft([1, 10]), /board changed/);
 });
 
 test('both dice reveal together, ties reroll, and the winner moves the loser by that roll', () => {

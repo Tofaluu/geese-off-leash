@@ -168,16 +168,31 @@ function readyDuel(game, seat, number, rng) {
   log(game, words + ' ' + game.players[winner].name + ' chooses a ' + distance + '-space shove.');
 }
 
-function commitPath(game, seat, path) {
+function checkPath(game, seat, path, complete) {
   const movement = game.move;
   const layout = layoutFor(game.layout);
   requireRule((game.phase === 'move' || game.phase === 'shove') && movement.actor === seat, 'It is not your move.');
-  requireRule(Array.isArray(path) && path.length === movement.distance, 'Use the full distance shown on the die.');
+  requireRule(Array.isArray(path) && (complete ? path.length === movement.distance : path.length <= movement.distance),
+    complete ? 'Use the full distance shown on the die.' : 'The preview exceeds the movement roll.');
   const visited = [game.players[movement.pawn].square];
   for (const square of path) {
     requireRule(legalSteps(visited, movement.distance - visited.length + 1, layout).includes(square), 'Follow connected spaces without visiting one twice.');
     visited.push(square);
   }
+  return visited;
+}
+
+export function previewPath(game, seat, { version, path }) {
+  requireRule(version === game.version, 'The board changed before the preview was received.');
+  checkPath(game, seat, path, false);
+  game.draft = { revision: (game.draft?.revision ?? 0) + 1, path };
+}
+
+function commitPath(game, seat, path) {
+  const visited = checkPath(game, seat, path, true);
+  const movement = game.move;
+  const layout = layoutFor(game.layout);
+  game.draft = null;
   const player = game.players[movement.pawn];
   player.square = visited.at(-1);
   player.headingFrom = visited.at(-2);
