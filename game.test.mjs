@@ -296,11 +296,30 @@ test('four outer landmarks unlock a seven-block final tower and top score wins',
   assert.equal(points(game.players[0]), 0);
 });
 
-test('the trail permits only drawn connections and filters out premature dead ends', () => {
+test('an ordinary move may enter a dead end with steps left and leave it next turn', () => {
+  const game = fixture(DEFAULT_LAYOUT);
+  const route = [1, 21, 20, 11, 12];
+  run(game, 0, 'roll', {}, [5]);
+  assert.throws(() => run(game, 0, 'path', { path: [1, 21] }), /full distance/);
+  assert.throws(() => previewPath(game, 0, { version: game.version, path: [...route, 11] }), /past a dead end/);
+  previewPath(game, 0, { version: game.version, path: route });
+  run(game, 0, 'path', { path: route });
+  assert.equal(game.players[0].square, 12);
+  assert.equal(game.active, 1);
+  run(game, 1, 'roll', {}, [0]);
+  run(game, 1, 'path', { path: [31] });
+  run(game, 0, 'roll', {}, [0]);
+  run(game, 0, 'path', { path: [11] });
+  assert.equal(game.players[0].square, 11);
+});
+
+test('the trail offers connected dead ends for ordinary movement and still requires distance on shoves', () => {
   const layout = layoutFor('trails');
   assert.deepEqual(legalSteps([20], 1, layout).sort((a, b) => a - b), [1, 3, 11]);
-  assert.ok(legalSteps([28], 1, layout).includes(57));
-  assert.ok(!legalSteps([28], 2, layout).includes(57));
+  assert.ok(legalSteps([28], 2, layout).includes(57));
+  assert.ok(!legalSteps([28], 2, layout, true).includes(57));
+  assert.deepEqual(legalSteps([28, 57], 1, layout), []);
+  assert.deepEqual(legalSteps([57], 1, layout), [28]);
   assert.ok(legalSteps([1, 0], 5, layout).includes(9));
   assert.ok(!legalSteps([1, 0], 5, layout).includes(1));
   for (const { id } of layout.spaces) {
@@ -332,7 +351,7 @@ test('every exact shove length allows a neutral landing space', () => {
   const sites = new Set(LANDMARKS.map((site) => site.square));
   function reachesNeutral(path, steps) {
     if (!steps) return !sites.has(path.at(-1));
-    return legalSteps(path, steps, layout).some((next) => reachesNeutral([...path, next], steps - 1));
+    return legalSteps(path, steps, layout, true).some((next) => reachesNeutral([...path, next], steps - 1));
   }
   for (const { id } of layout.spaces) {
     for (let distance = 1; distance <= 5; distance++) {

@@ -1,4 +1,4 @@
-import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, canStopEarly, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
 import { paintGoose } from './goose-model.mjs';
 import { createSolo, openSolo, soloRequest } from './solo.mjs';
 import { roomHost } from './game.mjs';
@@ -847,21 +847,23 @@ function renderControls() {
       const { actor, pawn: moved, distance, shove } = game.move;
       const yours = actor === you;
       const left = distance - route.length;
-      const stopsAtStart = shove && currentLayout().starts.includes(route.at(-1));
-      const plannedToStart = shove && currentLayout().starts.includes(game.draft?.path.at(-1));
+      const layout = currentLayout();
+      const stopsEarly = !!left && canStopEarly(layout, route.at(-1), shove);
+      const previewStopsEarly = canStopEarly(layout, game.draft?.path.at(-1), shove);
+      const stopName = shove ? 'Starting spot' : 'Dead end';
       const title = shove ? (yours ? 'Choose a shove' : players[actor].name + ' won the roll-off')
         : yours ? 'Choose your path' : players[actor].name + ' is moving';
       const subject = shove ? 'Move ' + players[moved].name : 'Move your goose';
       const steps = game.draft?.path.length ?? 0;
       const hint = yours
-        ? stopsAtStart ? 'Starting spot reached. Confirm to stop there.'
-          : left ? subject + ' · ' + left + ' of ' + distance + ' spaces to go. Tap a highlighted space.' : 'Path ready. Confirm to land at ' + currentLayout().label(route.at(-1)) + '.'
-        : steps === distance || plannedToStart ? 'Route ready. Waiting for confirmation.'
+        ? stopsEarly ? stopName + ' reached. Confirm to stop here.'
+          : left ? subject + ' · ' + left + ' of ' + distance + ' spaces to go. Tap a highlighted space.' : 'Path ready. Confirm to land at ' + layout.label(route.at(-1)) + '.'
+        : steps === distance || previewStopsEarly ? 'Route ready. Waiting for confirmation.'
           : steps ? 'Planning the route · ' + steps + ' of ' + distance + ' spaces.'
             : 'Choosing a ' + distance + '-space ' + (shove ? 'shove.' : 'path.');
       const items = [];
       if (yours) {
-        const confirm = button(shove ? 'Confirm shove' : 'Confirm move', () => perform('path', { path: route }), 'primary', !!left && !stopsAtStart);
+        const confirm = button(shove ? 'Confirm shove' : 'Confirm move', () => perform('path', { path: route }), 'primary', !!left && !stopsEarly);
         confirm.id = 'confirm-path';
         items.push(confirm, button('Undo step', () => {
           if (pending) return;

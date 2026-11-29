@@ -1,4 +1,4 @@
-import { layoutFor, legalSteps, standingLandmarkAt } from './board.mjs';
+import { canStopEarly, layoutFor, legalSteps, standingLandmarkAt } from './board.mjs';
 import { act, addPlayer, previewPath, RuleError } from './game.mjs';
 
 export function startCpuGame(game, count) {
@@ -15,8 +15,8 @@ export function startCpuGame(game, count) {
 export function cpuDelay(game) {
   if (game.phase === 'move' || game.phase === 'shove') {
     const planned = game.draft?.path.length ?? 0;
-    const reachedStart = game.phase === 'shove' && layoutFor(game.layout).starts.includes(game.draft?.path.at(-1));
-    return planned === game.move.distance || reachedStart ? 960 : planned ? 510 : 720;
+    const stopsEarly = canStopEarly(layoutFor(game.layout), game.draft?.path.at(-1), game.move.shove);
+    return planned === game.move.distance || stopsEarly ? 960 : planned ? 510 : 720;
   }
   return game.phase === 'duel' ? 1050 : 1300;
 }
@@ -64,14 +64,15 @@ export function cpuAction(game, seat) {
   let best;
   let bestScore = Infinity;
   function search(path, remaining) {
-    const reachedStart = shove && path.length > 1 && layout.starts.includes(path.at(-1));
-    if (remaining && !reachedStart) {
+    const stopsEarly = path.length > 1 && canStopEarly(layout, path.at(-1), shove);
+    if (remaining && !stopsEarly) {
       for (const next of legalSteps(path, remaining, layout, shove)) search([...path, next], remaining - 1);
       return;
     }
     const end = path.at(-1);
     const distanceToSite = distances.get(end) ?? 0;
-    const score = (shove ? -distanceToSite : distanceToSite) * 2 + (occupied.has(end) ? 3 : 0);
+    const score = (shove ? -distanceToSite : distanceToSite) * 2 +
+      (occupied.has(end) ? 3 : 0) + (shove ? 0 : remaining * .5);
     if (score < bestScore) {
       best = path.slice(1);
       bestScore = score;

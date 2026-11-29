@@ -1,4 +1,4 @@
-import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, layoutFor, legalSteps, makeLandmarks, points, standingLandmarkAt } from './board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, canStopEarly, layoutFor, legalSteps, makeLandmarks, points, standingLandmarkAt } from './board.mjs';
 
 export function randomInt(max) {
   const limit = 2 ** 32 - (2 ** 32 % max);
@@ -221,13 +221,14 @@ function checkPath(game, seat, path, complete) {
   const layout = layoutFor(game.layout);
   requireRule((game.phase === 'move' || game.phase === 'shove') && movement.actor === seat, 'It is not your move.');
   const validLength = Array.isArray(path) && path.length <= movement.distance;
-  const stopsAtStart = validLength && movement.shove && layout.starts.includes(path.at(-1));
-  requireRule(validLength && (!complete || path.length === movement.distance || stopsAtStart),
-    complete ? 'Use the full distance shown on the die, or stop a shove at a starting spot.' : 'The preview exceeds the movement roll.');
+  const stop = movement.shove ? 'a starting spot' : 'a dead end';
+  const stopsEarly = validLength && canStopEarly(layout, path.at(-1), movement.shove);
+  requireRule(validLength && (!complete || path.length === movement.distance || stopsEarly),
+    complete ? 'Use the full distance shown on the die, or stop at ' + stop + '.' : 'The preview exceeds the movement roll.');
   const visited = [game.players[movement.pawn].square];
   for (const square of path) {
     requireRule(legalSteps(visited, movement.distance - visited.length + 1, layout, movement.shove).includes(square),
-      'Follow connected spaces without visiting one twice or shoving past a starting spot.');
+      'Follow connected spaces without visiting one twice or moving past ' + stop + '.');
     visited.push(square);
   }
   return visited;
