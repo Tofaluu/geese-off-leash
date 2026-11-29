@@ -25,7 +25,7 @@ export function newGame(code, player) {
     code, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], hostId: player.id, active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
     move: null, recentMoves: [], duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
-    winnerIds: [],
+    winnerIds: [], tiebreak: null, lastTiebreak: null,
   };
 }
 
@@ -63,6 +63,7 @@ function leaveRoom(game, seat) {
     game.move = null;
     game.duel = null;
     game.draft = null;
+    game.tiebreak = null;
   } else if (hostLeft) {
     game.hostId = remainingHost.id;
     log(game, remainingHost.name + ' is now the host.');
@@ -78,11 +79,12 @@ export function playerName(rawName) {
 }
 
 export function publicGame(game, viewer) {
-  const { players, duel, ...state } = game;
+  const { players, duel, tiebreak, ...state } = game;
+  const publicRound = (round) => round && { number: round.number, seats: round.seats, ready: Object.keys(round.ready) };
   return {
     ...state, viewer,
     players: players.map(({ token, ...player }) => ({ ...player, points: points(player) })),
-    duel: duel && { number: duel.number, seats: duel.seats, ready: Object.keys(duel.ready) },
+    duel: publicRound(duel), tiebreak: publicRound(tiebreak),
   };
 }
 
@@ -139,6 +141,8 @@ function start(game) {
   game.lastDuel = null;
   game.lastRoll = null;
   game.winnerIds = [];
+  game.tiebreak = null;
+  game.lastTiebreak = null;
   game.activity = [];
   log(game, 'The flock is loose. ' + game.players[0].name + ' goes first.');
 }
@@ -180,14 +184,50 @@ function attack(game, seat, rng) {
     log(game, center.name + ' is open. The final tower rises!');
   }
   if (!center.locked && !center.blocks.length) {
-    const high = Math.max(...game.players.map(points));
-    game.winnerIds = game.players.filter((candidate) => points(candidate) === high).map((candidate) => candidate.id);
-    game.phase = 'finished';
-    game.move = null;
+    finishGame(game);
   } else if (game.phase === 'duel-attack') {
     afterArrival(game, game.move.pawn, true);
   } else {
     nextTurn(game);
+  }
+}
+
+function finishGame(game) {
+  const scores = game.players.map(points);
+  const high = Math.max(...scores);
+  const leaders = scores.flatMap((score, index) => score === high ? [index] : []);
+  game.move = null;
+  if (leaders.length === 1) {
+    game.phase = 'finished';
+    game.winnerIds = [game.players[leaders[0]].id];
+  } else {
+    game.phase = 'tiebreak';
+    game.tiebreak = { number: ++game.duelNumber, seats: leaders, ready: {} };
+    log(game, 'First place is tied at ' + high + ' points. Final roll-off!');
+  }
+}
+
+function readyTiebreak(game, seat, number, rng) {
+  const round = game.tiebreak;
+  requireRule(game.phase === 'tiebreak' && round.number === number && round.seats.includes(seat), 'This final roll-off is unavailable.');
+  requireRule(!round.ready[seat], 'Your die is already ready.');
+  round.ready[seat] = true;
+  if (!round.seats.every((index) => round.ready[index])) return;
+
+  const values = round.seats.map(() => rng(6) + 1);
+  game.lastTiebreak = { number: round.number, seats: round.seats, values };
+  const high = Math.max(...values);
+  const leaders = round.seats.filter((_, index) => values[index] === high);
+  const result = round.seats.map((index, offset) => game.players[index].name + ' rolled ' + values[offset]).join(' · ');
+  if (leaders.length > 1) {
+    game.tiebreak = { number: ++game.duelNumber, seats: leaders, ready: {} };
+    log(game, result + '. Highest rolls tied. Roll again.');
+  } else {
+    const winner = game.players[leaders[0]];
+    game.phase = 'finished';
+    game.tiebreak = null;
+    game.winnerIds = [winner.id];
+    log(game, result + '. ' + winner.name + ' wins the final roll-off!');
   }
 }
 
@@ -265,6 +305,7 @@ function commitPath(game, seat, path) {
 
 export function act(game, seat, action, rng = randomInt) {
   if (action.type === 'leave') return leaveRoom(game, seat);
+  if (action.type === 'tie-ready') return readyTiebreak(game, seat, action.number, rng);
   if (action.type === 'ready') return readyDuel(game, seat, action.number, rng);
   requireRule(action.version === game.version, 'The board changed. Try again from the current turn.');
   if (action.type === 'start' || action.type === 'rematch') {

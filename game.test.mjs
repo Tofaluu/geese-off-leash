@@ -23,6 +23,49 @@ function fixture(layout = 'trails') {
   return game;
 }
 
+test('tied leaders reveal dice together and only the highest tied rollers roll again', () => {
+  const game = newGame('ABCDEFG', { id: 'Sam', name: 'Sam' });
+  addPlayer(game, { id: 'Cathy', name: 'Cathy' });
+  addPlayer(game, { id: 'Jack', name: 'Jack', cpu: true });
+  addPlayer(game, { id: 'Thomas', name: 'Thomas' });
+  run(game, 0, 'start');
+  const center = game.landmarks.at(-1);
+  for (const site of game.landmarks) site.blocks = [];
+  center.blocks = [5];
+  center.locked = false;
+  game.players[0].square = center.square;
+  game.players[1].bases = 1;
+  game.players[2].bases = 1;
+  game.phase = 'landed';
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(1)]);
+  assert.equal(game.phase, 'tiebreak');
+  assert.deepEqual(game.tiebreak.seats, [0, 1, 2]);
+  assert.deepEqual(game.winnerIds, []);
+  assert.equal(cpuSeatForAction(game), 2);
+  const { number } = game.tiebreak;
+  assert.deepEqual(cpuStep(game, 2), { type: 'tie-ready', version: game.version, number });
+  assert.throws(() => run(game, 3, 'tie-ready', { number }), /unavailable/);
+  run(game, 0, 'tie-ready', { number });
+  run(game, 1, 'tie-ready', { number, version: game.version - 1 });
+  assert.throws(() => run(game, 0, 'tie-ready', { number }), /already ready/);
+  assert.deepEqual(publicGame(game, 'Sam').tiebreak.ready, ['0', '1']);
+  assert.equal(publicGame(game, 'Sam').lastTiebreak, null);
+
+  run(game, 2, 'tie-ready', { number }, [4, 4, 1]);
+  assert.deepEqual(game.lastTiebreak.values, [5, 5, 2]);
+  assert.deepEqual(game.tiebreak.seats, [0, 1]);
+  assert.equal(cpuSeatForAction(game), undefined);
+  assert.throws(() => run(game, 0, 'tie-ready', { number }), /unavailable/);
+  const reroll = { number: game.tiebreak.number };
+  run(game, 0, 'tie-ready', reroll);
+  run(game, 1, 'tie-ready', reroll, [1, 5]);
+  assert.equal(game.phase, 'finished');
+  assert.deepEqual(game.winnerIds, ['Cathy']);
+  assert.deepEqual(game.players.map(points), [5, 5, 5, 0]);
+  run(game, 0, 'rematch');
+  assert.equal(game.lastTiebreak, null);
+});
+
 test('leaving a lobby frees the seat and transfers the host', () => {
   const game = newGame('ABCDEFG', { id: 'Sam', name: 'Sam' });
   addPlayer(game, { id: 'Cathy', name: 'Cathy' });

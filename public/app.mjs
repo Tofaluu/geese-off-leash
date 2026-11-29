@@ -33,6 +33,7 @@ let shareFallback = false;
 let shownDice = '';
 let shownRoll;
 let shownDuel = 0;
+let shownFinal = 0;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let motionQueue = [];
 let moving = null;
@@ -378,9 +379,11 @@ function rollBesideGoose(player, index) {
   const duel = visibleRollOff();
   const usingDuel = !!game.duel || ['shove', 'duel-attack'].includes(game.phase) ||
     (duel?.serial ?? -1) > (normal?.serial ?? -1);
-  const result = usingDuel
-    ? duel && { kind: 'duel', value: duel.values[duel.seats.indexOf(index)] }
-    : normal?.seat === index ? normal : null;
+  const final = game.tiebreak || game.lastTiebreak;
+  const round = final ? game.lastTiebreak : usingDuel ? duel : null;
+  const result = round
+    ? { kind: 'duel', value: round.values[round.seats.indexOf(index)] }
+    : !final && !usingDuel && normal?.seat === index ? normal : null;
   if (result?.value === undefined) return null;
 
   const { kind, value } = result;
@@ -744,6 +747,7 @@ function renderDice() {
     shownDice = '';
     shownRoll = undefined;
     shownDuel = 0;
+    shownFinal = 0;
     return;
   }
 
@@ -756,8 +760,24 @@ function renderDice() {
   const duelResult = game.lastDuel;
   const duel = game.duel;
   const inClash = duel || game.phase === 'shove' && duelResult;
+  const finalRound = game.tiebreak;
+  const finalResult = game.lastTiebreak;
   let entries;
-  if (inClash) {
+  if (finalRound || finalResult) {
+    entries = (finalResult ?? finalRound).seats.map((index, offset) => {
+      const ready = finalRound?.ready.includes(String(index));
+      const caption = finalResult
+        ? (finalRound ? ready ? 'Ready to reroll' : 'Previous round' : '')
+        : ready ? 'Die ready' : 'Waiting to roll';
+      return {
+        title: owner(index, 'final die'), caption,
+        waiting: !finalResult, value: finalResult?.values[offset],
+        tumble: !!finalResult && shownFinal !== finalResult.number,
+        key: (finalResult ?? finalRound).number,
+      };
+    });
+    if (finalResult) shownFinal = finalResult.number;
+  } else if (inClash) {
     const result = visibleRollOff();
     entries = (duel ?? result).seats.map((seat, index) => ({
       title: owner(seat, 'roll-off die'),
@@ -813,6 +833,17 @@ function renderControls() {
         input.setAttribute('aria-label', 'Room invite link');
         controls.append(input);
       }
+      return;
+    }
+    case 'tiebreak': {
+      const { ready, seats, number } = game.tiebreak;
+      const waiting = ready.includes(String(you));
+      const hint = game.lastTiebreak
+        ? 'Highest roll tied. Only the highlighted geese roll again.'
+        : 'Tied at ' + players[seats[0]].points + ' points. Dice reveal together.';
+      panel('Final roll-off', hint, seats.includes(you)
+        ? [button(waiting ? 'Waiting for the other dice' : 'Roll d6', () => perform('tie-ready', { number }), 'primary', waiting)]
+        : []);
       return;
     }
     case 'finished': {
@@ -899,7 +930,10 @@ function renderDetails() {
   const title = el('div', 'flock-heading');
   title.append(el('h2', '', 'Flock'));
   const meta = el('div', 'flock-meta');
-  if (game.turn) meta.append(el('span', 'turn-number', game.phase === 'finished' ? 'Game over' : 'Turn ' + game.turn));
+  if (game.turn) {
+    const status = game.tiebreak ? 'Final roll-off' : game.phase === 'finished' ? 'Game over' : 'Turn ' + game.turn;
+    meta.append(el('span', 'turn-number', status));
+  }
   if (localSession) {
     const exit = el('a', 'button quiet exit-match', 'Exit match');
     exit.href = '?';
@@ -920,7 +954,10 @@ function renderDetails() {
     if (player.id === roomHost(game)) flags.push('Host');
     if (player.cpu) flags.push('CPU');
     if (flags.length) name.append(el('small', 'player-role', flags.join(' · ')));
-    if (game.turn && game.phase !== 'finished' && index === game.active) {
+    if (game.tiebreak?.seats.includes(index)) {
+      item.classList.add('in-roll-off');
+      name.append(el('small', 'turn-badge', 'In roll-off'));
+    } else if (game.turn && !game.tiebreak && game.phase !== 'finished' && index === game.active) {
       item.setAttribute('aria-current', 'step');
       name.append(el('small', 'turn-badge', player.id === game.viewer ? 'Your turn' : player.cpu ? 'CPU turn' : 'Playing'));
     }
@@ -952,7 +989,7 @@ function render() {
   const announcement = document.querySelector('#announcement');
   if (game) {
     const active = game.players[game.active];
-    const turn = !game.turn ? '' : game.phase === 'finished' ? 'Game over' :
+    const turn = !game.turn || game.tiebreak ? '' : game.phase === 'finished' ? 'Game over' :
       active.id === game.viewer ? 'Your turn' : active.name + '’s turn';
     announcement.textContent = [turn, controls.querySelector('h2').textContent, game.activity[0]].filter(Boolean).join('. ');
   }

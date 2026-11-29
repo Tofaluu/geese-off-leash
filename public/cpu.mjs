@@ -18,7 +18,7 @@ export function cpuDelay(game) {
     const stopsEarly = canStopEarly(layoutFor(game.layout), game.draft?.path.at(-1), game.move.shove);
     return planned === game.move.distance || stopsEarly ? 960 : planned ? 510 : 720;
   }
-  return game.phase === 'duel' ? 1050 : 1300;
+  return ['duel', 'tiebreak'].includes(game.phase) ? 1050 : 1300;
 }
 
 export function advanceCpu(game, seat) {
@@ -32,8 +32,9 @@ export function advanceCpu(game, seat) {
 }
 
 export function cpuSeatForAction(game) {
-  if (game.phase === 'duel') {
-    return game.duel.seats.find((seat) => game.players[seat].cpu && !game.duel.ready[seat]);
+  const round = game.phase === 'duel' ? game.duel : game.phase === 'tiebreak' ? game.tiebreak : null;
+  if (round) {
+    return round.seats.find((seat) => game.players[seat].cpu && !round.ready[seat]);
   }
   const seat = game.move?.actor ?? game.active;
   if (['turn', 'landed', 'move', 'shove', 'duel-attack'].includes(game.phase) && game.players[seat].cpu) return seat;
@@ -51,6 +52,7 @@ export function cpuStep(game, seat) {
 export function cpuAction(game, seat) {
   const action = { version: game.version };
   if (game.phase === 'duel') return { ...action, type: 'ready', number: game.duel.number };
+  if (game.phase === 'tiebreak') return { ...action, type: 'tie-ready', number: game.tiebreak.number };
   if (game.phase === 'landed' || game.phase === 'duel-attack') return { ...action, type: 'attack' };
   if (game.phase === 'turn') {
     const site = standingLandmarkAt(game.landmarks, game.players[seat].square);

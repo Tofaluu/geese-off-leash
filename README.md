@@ -32,6 +32,6 @@ Run `npm run dev:cloud` to preview the Cloudflare Worker locally. Run `npm run d
 - On an occupied space, both players roll d6 and see the results together. Both reroll a tie. The winner sends the loser along a connected path for the number the loser rolled. A shove stops early at any starting spot. At a standing landmark, the winner rolls the attack die after the shove, including when the winner was defending. A shove can cause another roll-off.
 - Finish your move on the exact space of a standing landmark to attack that turn. On later turns, you may attack again or move away while you remain on a standing landmark. A shove onto an empty landmark lets you attack on your next turn.
 - The attack faces are −1, 0, 1, 1, 2, and 3. Positive rolls take blocks from the top. Each upper block is worth 1 point, and the original base is worth 5. Spending a block on −1 deducts its points. Prefer a 1-point block and otherwise slide a 5-point block under the stack. A full stack or empty player inventory makes −1 a miss.
-- The center opens once the four outer towers fall. It has four 1-point blocks above three 5-point blocks, for 19 points total. After it falls, the highest score wins. Tied leaders share the win.
+- The center opens once the four outer towers fall. It has four 1-point blocks above three 5-point blocks, for 19 points total. After it falls, the highest score wins. Tied leaders roll a d6 together. The highest roll wins. If the highest roll ties, those players roll again.
 
 Run `npm test` to check the rules engine.
