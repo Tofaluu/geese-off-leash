@@ -3,3 +3,5 @@
 *.log
 *.pid
 node_modules/
+.wrangler/
+dist/

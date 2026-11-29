@@ -1,5 +1,13 @@
-import { randomInt } from 'node:crypto';
-import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, layoutFor, legalSteps, makeLandmarks, points, standingLandmarkAt } from './public/board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, layoutFor, legalSteps, makeLandmarks, points, standingLandmarkAt } from './board.mjs';
+
+export function randomInt(max) {
+  const limit = 2 ** 32 - (2 ** 32 % max);
+  const sample = new Uint32Array(1);
+  do {
+    globalThis.crypto.getRandomValues(sample);
+  } while (sample[0] >= limit);
+  return sample[0] % max;
+}
 
 export class RuleError extends Error {
   constructor(message, status = 409) {
@@ -27,6 +35,14 @@ export function addPlayer(game, player) {
   requireRule(!game.players.some((other) => other.name.toLowerCase() === player.name.toLowerCase()), 'Choose a different name for this room.');
   game.players.push(player);
   log(game, player.name + ' joined the room.');
+}
+
+export function playerName(rawName) {
+  const name = typeof rawName === 'string' ? rawName.trim().replace(/\s+/g, ' ') : '';
+  if (!name || [...name].length > 20 || /[\p{Cc}\p{Cf}]/u.test(name)) {
+    throw new RuleError('Enter a name with 1 to 20 characters.', 400);
+  }
+  return name;
 }
 
 export function publicGame(game, viewer) {

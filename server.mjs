@@ -3,9 +3,8 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, addPlayer, newGame, previewPath, publicGame, RuleError } from './game.mjs';
-import { cpuStep, cpuSeatForAction } from './cpu.mjs';
-import { layoutFor } from './public/board.mjs';
+import { act, addPlayer, newGame, playerName, previewPath, publicGame, RuleError } from './public/game.mjs';
+import { advanceCpu, cpuDelay, cpuSeatForAction, startCpuGame } from './public/cpu.mjs';
 
 const base = dirname(fileURLToPath(import.meta.url));
 const roomDir = resolve(process.env.GEESE_ROOM_DIR || resolve(base, '.rooms'));
@@ -19,8 +18,12 @@ const files = new Map([
   ['/game.css', ['game.css', 'text/css']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/board.mjs', ['board.mjs', 'text/javascript']],
+  ['/game.mjs', ['game.mjs', 'text/javascript']],
+  ['/cpu.mjs', ['cpu.mjs', 'text/javascript']],
+  ['/solo.mjs', ['solo.mjs', 'text/javascript']],
   ['/goose-model.mjs', ['goose-model.mjs', 'text/javascript']],
   ['/goose.png', ['goose.png', 'image/png']],
+  ['/campus-miniatures.png', ['campus-miniatures.png', 'image/png']],
 ]);
 
 function save(game) {
@@ -52,12 +55,7 @@ function sweepRooms() {
 function scheduleCpu(game) {
   const { code } = game;
   if (pendingCpu.has(code) || cpuSeatForAction(game) === undefined) return;
-  const stepsPlanned = game.draft?.path.length ?? 0;
-  const previewing = game.phase === 'move' || game.phase === 'shove';
-  const reachedStart = game.phase === 'shove' && layoutFor(game.layout).starts.includes(game.draft?.path.at(-1));
-  const delay = previewing
-    ? stepsPlanned === game.move.distance || reachedStart ? 960 : stepsPlanned ? 510 : 720
-    : game.phase === 'duel' ? 1050 : 1300;
+  const delay = cpuDelay(game);
   pendingCpu.add(code);
   setTimeout(() => {
     pendingCpu.delete(code);
@@ -66,13 +64,7 @@ function scheduleCpu(game) {
       if (!current) return;
       const seat = cpuSeatForAction(current);
       if (seat === undefined) return;
-      const action = cpuStep(current, seat);
-      if (action.type === 'preview') {
-        previewPath(current, seat, action);
-      } else {
-        act(current, seat, action);
-        current.version++;
-      }
+      advanceCpu(current, seat);
       save(current);
     } catch (error) {
       console.error('CPU could not act in room ' + code, error);
@@ -122,10 +114,7 @@ function allowNewSeat(request) {
 }
 
 function playerFor(rawName) {
-  const name = typeof rawName === 'string' ? rawName.trim().replace(/\s+/g, ' ') : '';
-  if (!name || [...name].length > 20 || /[\p{Cc}\p{Cf}]/u.test(name)) {
-    throw new RuleError('Enter a name with 1 to 20 characters.', 400);
-  }
+  const name = playerName(rawName);
   return { name, id: randomBytes(6).toString('hex'), token: randomBytes(24).toString('base64url'), square: null, ones: 0, bases: 0 };
 }
 
@@ -152,16 +141,7 @@ async function handle(request, response) {
       code = Array.from({ length: 7 }, () => letters[randomInt(letters.length)]).join('');
     } while (load(code));
     const game = newGame(code, player);
-    if (body.solo === true) {
-      const count = body.cpuCount ?? 1;
-      if (!Number.isInteger(count) || count < 1 || count > 3) throw new RuleError('Choose one to three CPU opponents.', 400);
-      const names = ['Campus Goose', 'Library Goose', 'Pond Goose', 'Trail Goose']
-        .filter((name) => name.toLowerCase() !== player.name.toLowerCase()).slice(0, count);
-      for (const [index, name] of names.entries()) {
-        addPlayer(game, { id: 'cpu-' + index, name, cpu: true, square: null, ones: 0, bases: 0 });
-      }
-      act(game, 0, { type: 'start', version: game.version });
-    }
+    if (body.solo === true) startCpuGame(game, body.cpuCount ?? 1);
     save(game);
     return json(response, responseForSeat(game, player), 201);
   }

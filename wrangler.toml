@@ -1,0 +1,22 @@
+name = "geese-off-leash"
+main = "worker.mjs"
+compatibility_date = "2026-11-29"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+[[ratelimits]]
+name = "ROOM_LIMIT"
+namespace_id = "138204"
+simple = { limit = 15, period = 60 }

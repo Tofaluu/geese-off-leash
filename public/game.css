@@ -234,21 +234,29 @@ dialog::backdrop { background: #102c20aa; }
   aspect-ratio: 1000 / 820;
   border-radius: 5px;
   isolation: isolate;
-  background-color: #dce6c7;
-  background-image: radial-gradient(ellipse at 25% 14%, #eef1d5, transparent 61%),
-    radial-gradient(circle at 50% 50%, #758d6520 0 .5px, transparent .9px);
-  background-size: auto, 4px 4px;
+  background-color: #e3e8ce;
+  background-image: radial-gradient(ellipse at 13% 13%, #f3efcf, transparent 68%),
+    radial-gradient(circle at 49% 50%, #4d6d421d 0 .45px, transparent .85px);
+  background-size: auto, 3px 3px;
   box-shadow: inset 0 0 0 1px #93a482, inset 0 3px 9px #304e3438;
   container-type: inline-size;
 }
 .map-scenery { position: absolute; inset: 0; pointer-events: none; }
+.map-green {
+  position: absolute;
+  border: 1px solid #90a77736;
+  background: #bdce9761;
+  box-shadow: inset 0 0 0 4px #cedcac7a;
+}
+.west-green { left: 5%; top: 38%; width: 15%; height: 25%; border-radius: 53% 46% 65% 40%; transform: rotate(16deg); }
+.south-green { right: 22%; bottom: 5%; width: 17%; height: 13%; border-radius: 58% 55% 45% 51%; transform: rotate(-11deg); }
 .map-pond {
   position: absolute;
   left: 85%; top: 40%; width: 10%; height: 16%;
   background: #a9c7bd;
-  border: 3px solid #c8d7b5;
+  border: 3px solid #c5d4a9;
   border-radius: 67% 42% 54% 45% / 55% 67% 39% 55%;
-  box-shadow: inset 0 2px 0 #769c9566;
+  box-shadow: 0 0 0 3px #9cb17d36, inset 0 2px 0 #769c9566;
   transform: rotate(-12deg);
 }
 .map-pond::after {
@@ -288,8 +296,8 @@ dialog::backdrop { background: #102c20aa; }
   height: clamp(4px, 1.15cqw, 8px);
   border-radius: 8px;
   transform-origin: left center;
-  background: #a8ad81;
-  box-shadow: inset 0 1px 0 #ebe7c3, 0 2px 0 #617b5359;
+  background: #ada17b;
+  box-shadow: inset 0 -1px 0 #76694d50, inset 0 2px 0 #e9dbab, 0 2px 0 #617b5344;
   pointer-events: none;
 }
 .trail-edge.offered { z-index: 1; background: #4d8b50; }
@@ -315,9 +323,37 @@ dialog::backdrop { background: #102c20aa; }
   background: #fbf3d8;
   box-shadow: inset 0 1px 0 #fffcef, 0 2px 0 #66815b, 0 3px 4px #31573c24;
 }
-[data-layout="trails"] .tile.corner::before { width: 74%; background: #d8e6cd; border-width: 3px; }
+[data-layout="trails"] .tile.corner::before {
+  width: 74%;
+  background: #f2e5b7;
+  border: 2px solid #896d3f;
+  box-shadow: inset 0 0 0 2px #fff3cc, 0 2px 0 #806b48, 0 3px 4px #31573c24;
+}
+[data-layout="trails"] .tile.junction::before {
+  width: 64%;
+  background: #e9d5a6;
+  border-color: #7f7954;
+}
+[data-layout="trails"] .start-label {
+  position: absolute;
+  top: 88%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  padding: 2px 4px;
+  color: #584325;
+  background: #f0e7c8;
+  font-size: .69rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
 [data-layout="trails"] .tile.site { width: 46px; width: clamp(29px, 9cqw, 58px); border-radius: 7px; }
-[data-layout="trails"] .tile.site::before { width: 76%; background: #e7dbaf; }
+[data-layout="trails"] .tile.site::before {
+  width: 82%;
+  background: #e7d6a7;
+  box-shadow: inset 0 0 0 2px #f5ebc3, 0 2px 0 #8c9068, 0 3px 4px #31573c24;
+}
 [data-layout="trails"] .tile.red-exposed::before { border-color: #8d4838; }
 [data-layout="trails"] .tile.locked::before { border-style: dashed; background: #cbdcbf; }
 [data-layout="trails"] .tile.ruin::before { background: #cedcc4; opacity: .85; }
@@ -354,6 +390,24 @@ dialog::backdrop { background: #102c20aa; }
   line-height: 1;
   white-space: nowrap;
 }
+.site-illustration {
+  position: absolute;
+  z-index: 1;
+  bottom: 40%;
+  left: 50%;
+  width: clamp(38px, 10.5cqw, 87px);
+  aspect-ratio: 8 / 7;
+  transform: translateX(-50%);
+  background-image: url('/campus-miniatures.png');
+  background-repeat: no-repeat;
+  background-size: 500% 100%;
+  pointer-events: none;
+}
+.site-illustration[data-landmark="math"] { background-position-x: 25%; }
+.site-illustration[data-landmark="slc"] { background-position-x: 50%; }
+.site-illustration[data-landmark="e7"] { background-position-x: 75%; }
+.site-illustration[data-landmark="davis"] { background-position-x: 100%; }
+.tile.locked .site-illustration { opacity: .58; }
 .site-value {
   display: inline-block;
   margin-left: 3px;
@@ -365,7 +419,8 @@ dialog::backdrop { background: #102c20aa; }
   font-weight: 700;
 }
 [data-layout="trails"] .stack {
-  inset: 9% 23% 21%;
+  z-index: 1;
+  inset: 22% 23% 14%;
   gap: 2px;
   filter: drop-shadow(0 2px 1px #253b3455);
 }

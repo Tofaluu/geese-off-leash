@@ -2,10 +2,13 @@
 
 A browser playtest of a 2–4 player tabletop game set on a fictionalized University of Waterloo campus board. Players take turns moving, clash on occupied squares, and collect blocks from five landmark towers.
 
+[Open the hosted playtest](https://geese-off-leash.samohtliu.workers.dev). It supports both solo play and multiplayer invites.
+
 New rooms use two shared crossings that connect three routes through the center of campus. The four outer towers sit along the north and south routes.
 The north spur and south bypass give every shove distance a route to a non-landmark space.
 
 Choose **Play vs CPU** on the opening screen for a solo match with one to three CPU opponents. Each CPU follows the same dice, movement, and roll-off rules.
+Solo matches run in the browser. The standalone HTML works without a server or network connection after download.
 Players see the goose and its path while someone picks or undoes steps. Confirming commits the move. CPU players pause before rolling, select their routes space by space, and pause again before confirming.
 
 ## Host a playtest on a laptop
@@ -15,6 +18,12 @@ Players see the goose and its path while someone picks or undoes steps. Confirmi
 3. After 2–4 people join, select **Start game**. Keep the laptop awake and both processes running during the session. A restarted Quick Tunnel generates a new public URL.
 
 Seats are saved in the browser, so players can refresh or return to the same room link on the same browser. For multiple players on one computer, use separate browser profiles. Room state is saved locally in `.rooms/` and expires after seven days of inactivity. Each seat is linked to its original browser and public origin.
+
+## Build and deploy
+
+Run `npm ci` to install the development tools, then `npm run build:solo` to build a standalone file in `dist/`. Send that file to play against CPUs without hosting. The browser stores solo games locally when storage is available.
+
+Run `npm run dev:cloud` to preview the Cloudflare Worker locally. Run `npm run deploy:cloud` from a signed-in Cloudflare account to serve the browser app and multiplayer API at the same HTTPS origin. Rooms use SQLite-backed Durable Objects with a seven-day inactivity timeout.
 
 ## Playtest rules
 

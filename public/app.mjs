@@ -1,5 +1,6 @@
 import { ATTACK_FACES, DEFAULT_LAYOUT, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
 import { paintGoose } from './goose-model.mjs';
+import { createSolo, openSolo, soloRequest } from './solo.mjs';
 
 const board = document.querySelector('#board');
 const boardMotion = document.querySelector('#board-motion');
@@ -13,11 +14,14 @@ const activityDialog = document.querySelector('#activity-dialog');
 const compactLayout = matchMedia('(max-width: 739px)');
 const message = document.querySelector('#message');
 const diceTray = document.querySelector('#dice-tray');
+const onlySolo = document.querySelector('meta[name="playtest-mode"]').content === 'solo';
+const gooseImage = document.querySelector('link[rel="icon"]').href;
 const colors = ['#356754', '#765027', '#4b68a0', '#9d453b'];
 const roomPattern = /^[A-Z2-9]{7}$/;
 let code = (new URL(location.href).searchParams.get('room') || '').trim().toUpperCase();
-let mode = code ? 'join' : 'host';
-let token = readToken(code);
+let localSession = openSolo(code);
+let mode = !onlySolo && code && !code.startsWith('SOLO') ? 'join' : 'host';
+let token = localSession ? 'local' : onlySolo ? null : readToken(code);
 let game;
 let route = [];
 let pending = false;
@@ -65,7 +69,7 @@ function button(label, onClick, className = '', disabled = false) {
 
 function goose(className = '') {
   const image = el('img', className);
-  image.src = '/goose.png';
+  image.src = gooseImage;
   image.alt = '';
   return image;
 }
@@ -77,6 +81,10 @@ function say(text = '', error = false) {
 }
 
 async function request(path, body) {
+  if (localSession) {
+    const operation = path.slice(roomPath().length + 1);
+    return soloRequest(localSession, operation, body);
+  }
   const headers = {};
   if (token) headers.authorization = 'Bearer ' + token;
   if (body) headers['content-type'] = 'application/json';
@@ -211,7 +219,7 @@ async function enter(event) {
   if (pending) return;
   const form = event.currentTarget;
   const data = new FormData(form);
-  const solo = event.submitter?.value === 'cpu';
+  const solo = onlySolo || event.submitter?.value === 'cpu';
   const name = String(data.get('name')).trim() || (solo ? 'Player' : '');
   const joining = mode === 'join';
   const candidate = joining ? String(data.get('room')).trim().toUpperCase() : '';
@@ -231,10 +239,16 @@ async function enter(event) {
   for (const submit of form.querySelectorAll('button[type="submit"]')) submit.disabled = true;
   try {
     const cpuCount = solo ? Number(data.get('cpu-count')) : undefined;
-    const result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name, solo, cpuCount });
+    let result;
+    if (solo) {
+      localSession = createSolo(name, cpuCount);
+      result = { ...soloRequest(localSession), token: 'local' };
+    } else {
+      result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name });
+    }
     code = result.game.code;
     token = result.token;
-    rememberToken(code, token);
+    if (!solo) rememberToken(code, token);
     const url = new URL(location.href);
     url.searchParams.set('room', code);
     history.replaceState(null, '', url);
@@ -251,7 +265,9 @@ async function enter(event) {
 function renderEntry() {
   let nameValue = controls.querySelector('[name="name"]')?.value || '';
   controls.replaceChildren();
-  controls.append(goose('entry-art'), el('h2', '', 'Get the flock together'), el('p', '', 'A campus board game for 2–4 players. Roll, clash, and take down the landmark towers.'));
+  controls.append(goose('entry-art'), el('h2', '', onlySolo ? 'Play against the flock' : 'Get the flock together'),
+    el('p', '', onlySolo ? 'Choose up to three CPU opponents and play right in your browser.' :
+      'A campus board game for 2–4 players. Roll, clash, and take down the landmark towers.'));
   const modes = el('div', 'mode-tabs');
   for (const [value, label] of [['host', 'Host a game'], ['join', 'Join a game']]) {
     const tab = button(label, () => {
@@ -271,7 +287,7 @@ function renderEntry() {
   form.append(field('Your name', 'name', nameValue, 20, 'e.g. Sam'));
   const submit = button(mode === 'host' ? 'Create room' : 'Join room', null, 'primary');
   submit.type = 'submit';
-  form.append(submit);
+  if (!onlySolo) form.append(submit);
   if (mode === 'host') {
     const soloOptions = el('div', 'solo-options');
     const label = el('label', '', 'CPU opponents');
@@ -283,13 +299,14 @@ function renderEntry() {
       count.append(option);
     }
     label.append(count);
-    const solo = button('Play vs CPU');
+    const solo = button('Play vs CPU', null, onlySolo ? 'primary' : '');
     Object.assign(solo, { type: 'submit', value: 'cpu', formNoValidate: true });
     soloOptions.append(label, solo);
     form.append(soloOptions);
   }
   form.addEventListener('submit', enter);
-  controls.append(modes, form);
+  if (!onlySolo) controls.append(modes);
+  controls.append(form);
 }
 
 function field(labelText, name, value, max, placeholder) {
@@ -461,7 +478,8 @@ function drawTrails(tiles, layout, path, choices) {
 function drawScenery(tiles) {
   const scenery = el('span', 'map-scenery');
   scenery.setAttribute('aria-hidden', 'true');
-  scenery.append(el('i', 'map-pond'), el('i', 'map-grove west'), el('i', 'map-grove north'), el('i', 'map-grove south'));
+  scenery.append(el('i', 'map-green west-green'), el('i', 'map-green south-green'), el('i', 'map-pond'),
+    el('i', 'map-grove west'), el('i', 'map-grove north'), el('i', 'map-grove south'));
   tiles.append(scenery);
 }
 
@@ -530,6 +548,7 @@ function renderBoard() {
   if (isTrail) drawTrails(tiles, layout, path, choices);
   for (const { id: square, x, y } of layout.spaces) {
     const site = sites.find((entry) => entry.square === square);
+    const start = layout.starts.includes(square);
     const occupants = players.filter((player, index) => {
       const displaySquare = movement?.pawn === index && !isTrail ? preview.at(-1) ?? origin : player.square;
       return displaySquare === square;
@@ -537,7 +556,8 @@ function renderBoard() {
     const available = choices.includes(square);
     const classes = ['tile'];
     if (square % 2) classes.push('alt');
-    if (layout.starts.includes(square)) classes.push('corner');
+    if (start) classes.push('corner');
+    if (isTrail && layout.neighbors(square).length > 3 && !site) classes.push('junction');
     if (site) classes.push('site', site.locked ? 'locked' : site.blocks.length ? 'standing' : 'ruin');
     if (available) classes.push('available');
     if (square === origin) classes.push('origin');
@@ -554,6 +574,10 @@ function renderBoard() {
     }
     if (step >= 0) tile.dataset.step = step + 1;
     const label = [layout.label(square)];
+    if (start) {
+      label.push('Starting spot');
+      if (isTrail) tile.append(el('span', 'start-label', 'Start'));
+    }
     if (preview.at(-1) === square) {
       const player = players[movement.pawn];
       label.push('Preview for ' + player.name);
@@ -561,6 +585,12 @@ function renderBoard() {
       if (roll) label.push(roll.title);
     }
     if (site) {
+      if (isTrail && (site.blocks.length || site.locked)) {
+        const miniature = el('span', 'site-illustration');
+        miniature.dataset.landmark = site.short.toLowerCase();
+        miniature.setAttribute('aria-hidden', 'true');
+        tile.append(miniature);
+      }
       label.push(site.name + ' · ' + (site.locked ? 'locked' : site.blocks.length ? site.blocks.length + ' blocks' : 'destroyed'));
       if (site.blocks.length) {
         const stack = el('span', 'stack');

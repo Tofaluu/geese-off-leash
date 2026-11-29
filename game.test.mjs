@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, addPlayer, newGame, previewPath, publicGame } from './game.mjs';
+import { act, addPlayer, newGame, previewPath, publicGame } from './public/game.mjs';
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, points } from './public/board.mjs';
-import { cpuAction, cpuSeatForAction, cpuStep } from './cpu.mjs';
+import { cpuAction, cpuSeatForAction, cpuStep } from './public/cpu.mjs';
+import { createSolo, soloRequest } from './public/solo.mjs';
 
 function run(game, seat, type, fields = {}, rolls = []) {
   act(game, seat, { type, version: game.version, ...fields }, (max) => {
@@ -114,6 +115,19 @@ test('the CPU previews one route step at a time before its committed move', () =
   run(game, 0, action.type, { path: action.path });
   assert.equal(game.players[0].square, action.path.at(-1));
   assert.equal(game.draft, null);
+});
+
+test('a standalone solo room starts three CPUs and advances them on the browser clock', () => {
+  const session = createSolo('Sam', 3);
+  assert.equal(session.room.players.filter((player) => player.cpu).length, 3);
+  session.room.active = 1;
+  assert.equal(soloRequest(session, '', null, 0).game.phase, 'turn');
+  assert.equal(session.due, 1300);
+  assert.equal(soloRequest(session, '', null, 1299).game.phase, 'turn');
+  const snapshot = soloRequest(session, '', null, 1300).game;
+  assert.equal(snapshot.phase, 'move');
+  assert.equal(snapshot.lastRoll.seat, 1);
+  assert.equal(snapshot.viewer, 'local-player');
 });
 
 test('two CPU players get independent rolls on a contested space', () => {
