@@ -152,7 +152,7 @@ function readyDuel(game, seat, number, rng) {
   if (!duel.ready[a] || !duel.ready[b]) return;
   const first = rng(6) + 1;
   const second = rng(6) + 1;
-  game.lastDuel = { number: duel.number, seats: [a, b], values: [first, second] };
+  game.lastDuel = { number: duel.number, serial: game.version + 1, seats: [a, b], values: [first, second] };
   const words = game.players[a].name + ' rolled ' + first + ' and ' + game.players[b].name + ' rolled ' + second + '.';
   if (first === second) {
     log(game, words + ' Roll again.');

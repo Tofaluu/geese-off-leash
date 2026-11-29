@@ -416,6 +416,29 @@ dialog::backdrop { background: #102c20aa; }
   font-size: .63rem;
   text-align: center;
 }
+.board-roll {
+  position: absolute;
+  z-index: 2;
+  top: 15%;
+  left: 77%;
+  display: grid;
+  place-items: center;
+  min-width: 1.55em;
+  height: 1.55em;
+  padding-inline: .17em;
+  border: 1px solid #315240;
+  border-radius: 5px;
+  background: #fff6d9;
+  color: #213c2b;
+  box-shadow: 0 2px 0 #213c2b3b;
+  font-size: clamp(.72rem, 1.65cqw, .9rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.board-roll.roll-attack { background: #a64534; border-color: #6b392e; color: #fff8df; }
+.board-roll.roll-duel { background: #e4edce; border-color: #537457; }
+.pawn > .board-roll { left: 75%; top: -22%; }
 .pawn-row:has(.board-pawn + .board-pawn) .board-pawn { margin-inline: -9%; }
 .board-motion, .board-draft { display: none; }
 [data-layout="trails"] :is(.board-motion, .board-draft) {

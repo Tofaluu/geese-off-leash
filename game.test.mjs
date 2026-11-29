@@ -69,6 +69,7 @@ test('both dice reveal together, ties reroll, and the winner moves the loser by 
   assert.ok(snapshot.players.every((player) => !('token' in player)));
   run(game, 1, 'ready', { number }, [2, 2]);
   assert.equal(game.phase, 'duel');
+  assert.equal(game.lastDuel.serial, game.version);
   assert.equal(game.duel.number, number + 1);
   assert.throws(() => run(game, 1, 'ready', { number }), /moved on/);
   run(game, 1, 'ready', { number: number + 1 });

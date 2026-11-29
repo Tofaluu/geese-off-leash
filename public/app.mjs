@@ -314,6 +314,33 @@ function directionBetween(from, to) {
   return Math.atan2(from.y - to.y, to.x - from.x);
 }
 
+function visibleRollOff() {
+  const result = game.lastDuel;
+  if (!game.duel) return result;
+  const { number, seats } = game.duel;
+  const tied = result?.number === number - 1 && result.values[0] === result.values[1] &&
+    seats.every((index, i) => index === result.seats[i]);
+  return tied ? result : null;
+}
+
+function rollBesideGoose(player, index) {
+  const normal = game.lastRoll;
+  const duel = visibleRollOff();
+  const usingDuel = !!game.duel || ['shove', 'duel-attack'].includes(game.phase) ||
+    (duel?.serial ?? -1) > (normal?.serial ?? -1);
+  const result = usingDuel
+    ? duel && { kind: 'duel', value: duel.values[duel.seats.indexOf(index)] }
+    : normal?.seat === index ? normal : null;
+  if (result?.value === undefined) return null;
+
+  const { kind, value } = result;
+  const text = value === -1 ? '−1' : kind === 'attack' && value > 0 ? '+' + value : String(value);
+  const badge = el('span', 'board-roll roll-' + kind, text);
+  const die = kind === 'duel' ? 'roll-off' : kind === 'move' ? 'movement' : 'attack';
+  badge.title = player.name + ' rolled ' + text + ' on the ' + die + ' die';
+  return badge;
+}
+
 function boardGoose(player, index, direction) {
   const piece = el('span', 'board-pawn');
   piece.setAttribute('aria-hidden', 'true');
@@ -326,6 +353,8 @@ function boardGoose(player, index, direction) {
   } else {
     piece.append(canvas, el('b', '', String(index + 1)));
   }
+  const roll = rollBesideGoose(player, index);
+  if (roll) piece.append(roll);
   return piece;
 }
 
@@ -523,7 +552,12 @@ function renderBoard() {
     }
     if (step >= 0) tile.dataset.step = step + 1;
     const label = [layout.label(square)];
-    if (preview.at(-1) === square) label.push('Preview for ' + players[movement.pawn].name);
+    if (preview.at(-1) === square) {
+      const player = players[movement.pawn];
+      label.push('Preview for ' + player.name);
+      const roll = rollBesideGoose(player, movement.pawn);
+      if (roll) label.push(roll.title);
+    }
     if (site) {
       label.push(site.name + ' · ' + (site.locked ? 'locked' : site.blocks.length ? site.blocks.length + ' blocks' : 'destroyed'));
       if (site.blocks.length) {
@@ -547,6 +581,12 @@ function renderBoard() {
       for (const player of occupants) {
         const index = players.indexOf(player);
         const piece = isTrail ? boardGoose(player, index, gooseDirection(layout, player, index)) : pawn(player, index);
+        if (!isTrail) {
+          const roll = rollBesideGoose(player, index);
+          if (roll) piece.append(roll);
+        }
+        const roll = piece.querySelector('.board-roll');
+        if (roll && !(hasDraftPiece && movement.pawn === index)) label.push(roll.title);
         piece.hidden = isTrail && (isInMotion(index) || hasDraftPiece && movement.pawn === index);
         row.append(piece);
       }
@@ -639,10 +679,7 @@ function renderDice() {
   const inClash = duel || game.phase === 'shove' && duelResult;
   let entries;
   if (inClash) {
-    const lastRoundTied = duel && duelResult?.number === duel.number - 1 &&
-      duelResult.values[0] === duelResult.values[1] &&
-      duel.seats.every((index, i) => index === duelResult.seats[i]);
-    const result = !duel || lastRoundTied ? duelResult : null;
+    const result = visibleRollOff();
     entries = (duel ?? result).seats.map((seat, index) => ({
       title: owner(seat, 'roll-off die'),
       caption: result ? '' : duel?.ready.includes(String(seat)) ? 'Die ready' : 'Waiting to roll',
