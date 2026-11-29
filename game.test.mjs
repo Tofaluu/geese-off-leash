@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, addPlayer, newGame, previewPath, publicGame } from './public/game.mjs';
+import { act, addPlayer, newGame, previewPath, publicGame, roomHost } from './public/game.mjs';
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, points } from './public/board.mjs';
 import { cpuAction, cpuSeatForAction, cpuStep } from './public/cpu.mjs';
 import { createSolo, soloRequest } from './public/solo.mjs';
@@ -22,6 +22,36 @@ function fixture(layout = 'trails') {
   run(game, 0, 'start');
   return game;
 }
+
+test('leaving a lobby frees the seat and transfers the host', () => {
+  const game = newGame('ABCDEFG', { id: 'Sam', name: 'Sam' });
+  addPlayer(game, { id: 'Cathy', name: 'Cathy' });
+  run(game, 0, 'leave');
+  assert.deepEqual(game.players.map((player) => player.id), ['Cathy']);
+  assert.equal(roomHost(game), 'Cathy');
+  addPlayer(game, { id: 'Sam-rejoined', name: 'Sam' });
+  run(game, 0, 'start');
+  assert.equal(game.phase, 'turn');
+});
+
+test('leaving an active room hands the same seat to a CPU and closes it after the last human leaves', () => {
+  const game = fixture(DEFAULT_LAYOUT);
+  run(game, 0, 'roll', {}, [2]);
+  previewPath(game, 0, { version: game.version, path: [1] });
+  const square = game.players[0].square;
+  act(game, 0, { type: 'leave', version: -1 });
+  assert.equal(game.players[0].square, square);
+  assert.equal(game.players[0].token, undefined);
+  assert.equal(game.players[0].cpu, true);
+  assert.equal(roomHost(game), 'Cathy');
+  assert.equal(game.draft, null);
+  assert.equal(cpuSeatForAction(game), 0);
+  assert.equal(cpuStep(game, 0).type, 'preview');
+  run(game, 1, 'leave');
+  assert.equal(game.phase, 'closed');
+  assert.equal(cpuSeatForAction(game), undefined);
+  assert.throws(() => addPlayer(game, { id: 'Jack', name: 'Jack' }), /closed/);
+});
 
 test('movement uses the full roll, rejects repeats and clashes on an ordinary trail space', () => {
   const game = fixture();

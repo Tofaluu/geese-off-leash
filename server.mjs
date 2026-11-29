@@ -163,6 +163,7 @@ async function handle(request, response) {
   const token = (request.headers.authorization || '').slice(7);
   const seat = game.players.findIndex((player) => player.token === token);
   if (seat < 0) throw new RuleError('Your seat could not be restored on this device.', 401);
+  const viewer = game.players[seat].id;
   if (endpoint === 'act' && method === 'POST') {
     act(game, seat, body);
     game.version++;
@@ -175,7 +176,7 @@ async function handle(request, response) {
   } else {
     scheduleCpu(game);
   }
-  return json(response, { game: publicGame(game, game.players[seat].id) });
+  return json(response, { game: publicGame(game, viewer) });
 }
 
 const server = createServer({ requestTimeout: 10_000 }, (request, response) => {

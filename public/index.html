@@ -60,6 +60,14 @@
   <dialog id="activity-dialog" aria-labelledby="activity-dialog-title">
     <div class="dialog-head"><h2 id="activity-dialog-title">Table activity</h2><form method="dialog"><button class="button quiet">Close</button></form></div>
   </dialog>
+  <dialog id="leave-dialog" aria-labelledby="leave-dialog-title">
+    <h2 id="leave-dialog-title">Leave this room?</h2>
+    <p>A CPU will take over your goose so the other players can continue.</p>
+    <form method="dialog" class="actions">
+      <button class="button" autofocus>Stay</button>
+      <button id="confirm-leave" type="button" class="button primary">Leave room</button>
+    </form>
+  </dialog>
   <dialog id="rules">
     <div class="dialog-head"><h2>How to play</h2><form method="dialog"><button class="button quiet">Close</button></form></div>
     <ol class="rules-list">

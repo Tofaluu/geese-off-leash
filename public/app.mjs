@@ -1,6 +1,7 @@
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
 import { paintGoose } from './goose-model.mjs';
 import { createSolo, openSolo, soloRequest } from './solo.mjs';
+import { roomHost } from './game.mjs';
 
 const board = document.querySelector('#board');
 const boardMotion = document.querySelector('#board-motion');
@@ -11,6 +12,7 @@ const details = document.querySelector('#room-details');
 const shell = document.querySelector('.shell');
 const activityButton = document.querySelector('#activity-button');
 const activityDialog = document.querySelector('#activity-dialog');
+const leaveDialog = document.querySelector('#leave-dialog');
 const compactLayout = matchMedia('(max-width: 739px)');
 const message = document.querySelector('#message');
 const diceTray = document.querySelector('#dice-tray');
@@ -36,6 +38,7 @@ let motionQueue = [];
 let moving = null;
 let draftToSend;
 let sendingDraft = false;
+let leaving = false;
 
 const pipFaces = [1, 2, 6, 5, 3, 4];
 const pipSlots = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
@@ -212,6 +215,26 @@ async function perform(type, fields = {}) {
   } finally {
     pending = false;
   }
+}
+
+async function leaveOnlineRoom() {
+  if (leaving || !game || !token) return;
+  leaving = true;
+  say();
+  if (leaveDialog.open) leaveDialog.close();
+  try {
+    await request(roomPath() + '/act', { type: 'leave' });
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) {
+      leaving = false;
+      say(getError(error), true);
+      return;
+    }
+  }
+  rememberToken(code, null);
+  token = null;
+  clearTimeout(pollTimer);
+  location.assign('?');
 }
 
 async function enter(event) {
@@ -777,12 +800,13 @@ function renderControls() {
   const players = game.players;
   const active = players[game.active];
   const yourTurn = game.active === you;
+  const isHost = game.viewer === roomHost(game);
   const attack = button('Hit landmark', () => perform('attack'), 'primary');
   switch (game.phase) {
     case 'lobby': {
-      const items = [button('Copy room link', share, you === 0 && players.length > 1 ? '' : 'primary')];
-      if (you === 0) items.push(button('Start game', () => perform('start'), 'primary', players.length < 2));
-      panel('Room ' + code, you === 0 ? 'Invite 1–3 friends. Start once everyone has joined.' : 'You’re in. The host starts the game.', items);
+      const items = [button('Copy room link', share, isHost && players.length > 1 ? '' : 'primary')];
+      if (isHost) items.push(button('Start game', () => perform('start'), 'primary', players.length < 2));
+      panel('Room ' + code, isHost ? 'Invite 1–3 friends. Start once everyone has joined.' : 'You’re in. The host starts the game.', items);
       if (shareFallback) {
         const input = el('input', 'share-fallback');
         Object.assign(input, { readOnly: true, value: inviteUrl() });
@@ -795,7 +819,7 @@ function renderControls() {
       const winners = players.filter((player) => game.winnerIds.includes(player.id));
       panel(winners.length > 1 ? 'Shared win' : winners[0].name + ' wins!',
         winners.map((player) => player.name).join(' & ') + ' finished with ' + winners[0].points + ' points.',
-        you === 0 ? [button('Play again', () => perform('rematch'), 'primary')] : []);
+        isHost ? [button('Play again', () => perform('rematch'), 'primary')] : []);
       return;
     }
     case 'duel': {
@@ -874,10 +898,15 @@ function renderDetails() {
   title.append(el('h2', '', 'Flock'));
   const meta = el('div', 'flock-meta');
   if (game.turn) meta.append(el('span', 'turn-number', game.phase === 'finished' ? 'Game over' : 'Turn ' + game.turn));
-  if (game.players.some((player) => player.cpu)) {
+  if (localSession) {
     const exit = el('a', 'button quiet exit-match', 'Exit match');
     exit.href = '?';
     meta.append(exit);
+  } else {
+    meta.append(button('Leave room', () => {
+      if (game.phase === 'lobby' || game.phase === 'finished') leaveOnlineRoom();
+      else if (!leaveDialog.open) leaveDialog.showModal();
+    }, 'quiet exit-match'));
   }
   title.append(meta);
   const roster = el('ul', 'roster');
@@ -886,12 +915,12 @@ function renderDetails() {
     const name = el('div', 'player-name', player.name);
     const flags = [];
     if (game.viewer === player.id) flags.push('You');
-    if (index === 0) flags.push('Host');
+    if (player.id === roomHost(game)) flags.push('Host');
     if (player.cpu) flags.push('CPU');
     if (flags.length) name.append(el('small', 'player-role', flags.join(' · ')));
     if (game.turn && game.phase !== 'finished' && index === game.active) {
       item.setAttribute('aria-current', 'step');
-      name.append(el('small', 'turn-badge', player.id === game.viewer ? 'Your turn' : 'Playing'));
+      name.append(el('small', 'turn-badge', player.id === game.viewer ? 'Your turn' : player.cpu ? 'CPU turn' : 'Playing'));
     }
     const score = el('span', 'score', player.points + ' pts');
     score.title = player.ones + ' one-point blocks and ' + player.bases + ' five-point blocks';
@@ -930,6 +959,7 @@ function render() {
 
 document.querySelector('#rules-button').addEventListener('click', () => document.querySelector('#rules').showModal());
 activityButton.addEventListener('click', () => activityDialog.showModal());
+document.querySelector('#confirm-leave').addEventListener('click', leaveOnlineRoom);
 compactLayout.addEventListener('change', placeRoomDetails);
 placeRoomDetails();
 document.querySelector('#attack-faces').textContent = ATTACK_FACES.join(', ').replace('-1', '−1');

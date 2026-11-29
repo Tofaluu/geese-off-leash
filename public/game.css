@@ -96,7 +96,7 @@ p, li { line-height: 1.5; }
 .entry-form input, .entry-form select, .share-fallback { width: 100%; border: 1px solid #597361; border-radius: 6px; color: var(--ink); background: var(--paper); padding: 9px 10px; min-height: 44px; }
 .entry-form input, .share-fallback { appearance: none; }
 .solo-options { display: grid; grid-template-columns: minmax(105px, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; background: var(--paper); border: 1px solid #587462; border-radius: 6px; font-weight: 700; cursor: pointer; text-decoration: none; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; background: var(--paper); border: 1px solid #587462; border-radius: 6px; color: inherit; font-weight: 700; cursor: pointer; text-decoration: none; }
 .button:hover { background: #314637; }
 .button.primary { background: #c5dca4; border-color: #c5dca4; color: #1c3123; }
 .button.primary:hover { background: #d8ebbc; }
@@ -131,6 +131,7 @@ p, li { line-height: 1.5; }
 .foot span { padding-inline: 4px; }
 dialog { width: min(570px, calc(100% - 30px)); max-height: 84dvh; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); background: var(--paper); padding: 21px; }
 dialog::backdrop { background: #102c20aa; }
+#leave-dialog p { margin-top: 8px; color: var(--muted); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #activity-dialog .panel { padding: 8px 0 0; border: 0; }
 #activity-dialog .log-title { display: none; }

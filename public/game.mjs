@@ -22,19 +22,51 @@ function requireRule(condition, message) {
 
 export function newGame(code, player) {
   return {
-    code, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], active: 0,
+    code, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], hostId: player.id, active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
     move: null, recentMoves: [], duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
     winnerIds: [],
   };
 }
 
+export function roomHost(game) {
+  return game.hostId !== undefined ? game.hostId : game.players[0]?.id;
+}
+
 export function addPlayer(game, player) {
+  if (game.phase === 'closed') throw new RuleError('This room has closed.', 404);
   requireRule(game.phase === 'lobby', 'This game has already started.');
   requireRule(game.players.length < 4, 'This room is full.');
   requireRule(!game.players.some((other) => other.name.toLowerCase() === player.name.toLowerCase()), 'Choose a different name for this room.');
   game.players.push(player);
   log(game, player.name + ' joined the room.');
+}
+
+function leaveRoom(game, seat) {
+  const player = game.players[seat];
+  requireRule(player && !player.cpu, 'This seat has already left the room.');
+  const hostLeft = player.id === roomHost(game);
+  if (game.phase === 'lobby') {
+    game.players.splice(seat, 1);
+    log(game, player.name + ' left the lobby.');
+  } else {
+    delete player.token;
+    player.cpu = true;
+    if (['move', 'shove'].includes(game.phase) && game.move.actor === seat) game.draft = null;
+    log(game, player.name + (game.phase === 'finished' ? ' left the room.' : ' left. A CPU took over their goose.'));
+  }
+
+  const remainingHost = game.players.find((candidate) => !candidate.cpu);
+  if (!remainingHost) {
+    game.hostId = null;
+    game.phase = 'closed';
+    game.move = null;
+    game.duel = null;
+    game.draft = null;
+  } else if (hostLeft) {
+    game.hostId = remainingHost.id;
+    log(game, remainingHost.name + ' is now the host.');
+  }
 }
 
 export function playerName(rawName) {
@@ -231,10 +263,11 @@ function commitPath(game, seat, path) {
 }
 
 export function act(game, seat, action, rng = randomInt) {
+  if (action.type === 'leave') return leaveRoom(game, seat);
   if (action.type === 'ready') return readyDuel(game, seat, action.number, rng);
   requireRule(action.version === game.version, 'The board changed. Try again from the current turn.');
   if (action.type === 'start' || action.type === 'rematch') {
-    requireRule(seat === 0 && game.players.length >= 2 &&
+    requireRule(game.players[seat]?.id === roomHost(game) && game.players.length >= 2 &&
       (action.type === 'start' ? game.phase === 'lobby' : game.phase === 'finished'), 'Only the host can start with at least two players.');
     return start(game);
   }

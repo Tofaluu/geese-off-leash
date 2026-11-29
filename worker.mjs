@@ -119,6 +119,7 @@ export class GameRoom extends DurableObject {
     const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') || '')?.[1];
     const seat = token ? game.players.findIndex((player) => player.token === token) : -1;
     if (seat < 0) throw new RuleError('Your seat could not be restored on this device.', 401);
+    const viewer = game.players[seat].id;
     if (operation === 'draft' && request.method === 'POST') {
       previewPath(game, seat, body);
       await this.save(game);
@@ -129,7 +130,7 @@ export class GameRoom extends DurableObject {
     } else if (operation !== 'read' || request.method !== 'GET') {
       throw new RuleError('Action not found.', 404);
     }
-    return json({ game: publicGame(game, game.players[seat].id) });
+    return json({ game: publicGame(game, viewer) });
   }
 
   async alarm() {
