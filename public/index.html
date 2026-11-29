@@ -68,14 +68,30 @@
       <button id="confirm-leave" type="button" class="button primary">Leave room</button>
     </form>
   </dialog>
-  <dialog id="rules">
-    <div class="dialog-head"><h2>How to play</h2><form method="dialog"><button class="button quiet">Close</button></form></div>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <div class="dialog-head"><h2 id="rules-title">How to play</h2><form method="dialog"><button class="button quiet">Close</button></form></div>
     <ol class="rules-list">
-      <li><strong>Move.</strong> Roll a d6 and use the full result along the marked paths, or stop early if you enter a dead end. You can use each space only once per move, including your starting space. Each step or undo is visible to the room as you plan. Confirm your path to land and trigger any effects.</li>
-      <li><strong>Clash.</strong> When two geese share a landing space, both tap Roll d6. The dice reveal together. Ties reroll. The winner shoves the loser the number of spaces the loser rolled. A goose stops early if it reaches a starting spot. At a standing landmark, the winner then rolls the attack die, even if they were defending. The shove can trigger another roll-off.</li>
-      <li><strong>Hit a landmark.</strong> Finish your move on the exact space of a standing landmark and roll the attack die that turn. On later turns, if you’re still on a standing landmark, you may attack once or move away. If a shove sends you onto an empty landmark, you can attack there on your next turn.</li>
-      <li><strong>Collect blocks.</strong> The attack die has faces <span id="attack-faces">−1, 0, 1, 1, 2, 3</span>. Positive rolls take up to that many blocks from the top. On −1, return one collected 1-point block to the top. If you have only 5-point blocks, return one under the stack. If the tower is full or you have no blocks, nothing happens. A 0 also does nothing.</li>
-      <li><strong>Win.</strong> Knock down the four outer towers to open the seven-block Davis Centre. Its three bottom blocks are worth 5 points each. Once it falls, the most points wins. Players tied for the highest score share the win.</li>
+      <li>
+        <h3>Move</h3>
+        <p>Roll a d6 and use the full roll unless you reach a dead end. Use each space once, including where you started. Confirm to land.</p>
+      </li>
+      <li>
+        <h3>Roll off</h3>
+        <p>Land on another goose and roll a d6 each. Reveal together and reroll ties. The winner shoves the loser by the loser’s roll. Stop early at a starting spot. An occupied landing starts another roll-off.</p>
+      </li>
+      <li>
+        <h3>Attack a landmark</h3>
+        <p>Land on a standing landmark to attack that turn. If someone is there, the roll-off winner attacks after the shove. Start your turn on a landmark? Attack once or move.</p>
+      </li>
+      <li>
+        <h3>Score blocks</h3>
+        <p>The attack die has <span id="attack-faces">−1, 0, 1, 1, 2, 3</span>. Positive rolls take up to that many top blocks. Blue is worth 1 point and red is worth 5. A 0 does nothing.</p>
+        <p>On −1, return a blue on top, or a red underneath if you only have reds. A full tower or empty inventory means no return.</p>
+      </li>
+      <li>
+        <h3>Win</h3>
+        <p>Destroy four outer towers to open Davis Centre, worth 19 points. When it falls, the highest score wins. Tied players share the win.</p>
+      </li>
     </ol>
   </dialog>
 </body>

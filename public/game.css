@@ -136,8 +136,14 @@ dialog::backdrop { background: #102c20aa; }
 #activity-dialog .panel { padding: 8px 0 0; border: 0; }
 #activity-dialog .log-title { display: none; }
 #activity-dialog .log { max-height: 60dvh; }
-.rules-list { margin: 10px 0 0; padding-left: 23px; }
-.rules-list li + li { margin-top: 12px; }
+.rules-list { margin: 8px 0 0; padding-left: 1.35rem; }
+.rules-list li { padding-left: 3px; }
+.rules-list li + li { margin-top: 11px; }
+.rules-list li::marker { color: var(--accent); font-weight: 700; }
+.rules-list h3 { margin: 0 0 2px; font-size: 1rem; line-height: 1.35; }
+.rules-list p { font-size: .94rem; line-height: 1.42; color: var(--muted); }
+.rules-list p + p { margin-top: 4px; }
+#attack-faces { white-space: nowrap; color: var(--ink); font-weight: 700; }
 @media (min-width: 740px) and (min-height: 580px) {
   body {
     display: grid;
