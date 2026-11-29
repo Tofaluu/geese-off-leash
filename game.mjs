@@ -1,0 +1,205 @@
+import { randomInt } from 'node:crypto';
+import { ATTACK_FACES, CORNERS, blocksFor, coordinate, legalSteps, makeLandmarks, points } from './public/board.mjs';
+
+export class RuleError extends Error {
+  constructor(message, status = 409) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function requireRule(condition, message) {
+  if (!condition) throw new RuleError(message);
+}
+
+export function newGame(code, player) {
+  return {
+    code, version: 0, phase: 'lobby', players: [player], active: 0,
+    turn: 0, landmarks: makeLandmarks(), activity: [],
+    move: null, duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
+    shovedActive: false, winnerIds: [],
+  };
+}
+
+export function addPlayer(game, player) {
+  requireRule(game.phase === 'lobby', 'This game has already started.');
+  requireRule(game.players.length < 4, 'This room is full.');
+  requireRule(!game.players.some((other) => other.name.toLowerCase() === player.name.toLowerCase()), 'Choose a different name for this room.');
+  game.players.push(player);
+  log(game, player.name + ' joined the room.');
+}
+
+export function publicGame(game, viewer) {
+  const { players, duel, ...state } = game;
+  return {
+    ...state, viewer,
+    players: players.map(({ token, ...player }) => ({ ...player, points: points(player) })),
+    duel: duel && { number: duel.number, seats: duel.seats, ready: Object.keys(duel.ready) },
+  };
+}
+
+function log(game, text) {
+  game.activity.unshift(text);
+  game.activity.length = Math.min(game.activity.length, 18);
+}
+
+function siteUnder(game, seat) {
+  return game.landmarks.find((site) => site.square === game.players[seat].square && site.blocks.length);
+}
+
+function nextTurn(game) {
+  game.active = (game.active + 1) % game.players.length;
+  game.turn++;
+  game.phase = 'turn';
+  game.move = null;
+  game.duel = null;
+  game.shovedActive = false;
+}
+
+function afterArrival(game, seat) {
+  const player = game.players[seat];
+  const opponent = game.players.findIndex((other, index) => index !== seat && player.square === other.square);
+  game.move = null;
+  if (opponent !== -1) {
+    game.phase = 'duel';
+    game.duel = { number: ++game.duelNumber, seats: [seat, opponent], ready: {} };
+    log(game, player.name + ' and ' + game.players[opponent].name + ' clash at ' + coordinate(player.square) + '.');
+    return;
+  }
+  game.duel = null;
+  if (!game.shovedActive && siteUnder(game, game.active)) {
+    game.phase = 'landed';
+  } else {
+    nextTurn(game);
+  }
+}
+
+function start(game) {
+  game.players.forEach((player, seat) => {
+    player.square = CORNERS[seat];
+    player.ones = 0;
+    player.bases = 0;
+  });
+  game.turn = 1;
+  game.active = 0;
+  game.phase = 'turn';
+  game.landmarks = makeLandmarks();
+  game.move = null;
+  game.duel = null;
+  game.lastDuel = null;
+  game.lastRoll = null;
+  game.shovedActive = false;
+  game.winnerIds = [];
+  game.activity = [];
+  log(game, 'The flock is loose. ' + game.players[0].name + ' goes first.');
+}
+
+function attack(game, seat, rng) {
+  const site = siteUnder(game, seat);
+  requireRule(site, 'Land on a standing landmark to hit it.');
+  const player = game.players[seat];
+  const roll = ATTACK_FACES[rng(ATTACK_FACES.length)];
+  game.lastRoll = { kind: 'attack', value: roll, seat };
+  const message = player.name + ' rolled ' + roll + ' at ' + site.name + '.';
+  if (roll === -1) {
+    if (site.blocks.length === site.capacity || (!player.ones && !player.bases)) {
+      log(game, message + ' No block returned.');
+    } else if (player.ones) {
+      player.ones--;
+      site.blocks.push(1);
+      log(game, message + ' Returned a 1-point block.');
+    } else {
+      player.bases--;
+      site.blocks.unshift(5);
+      log(game, message + ' Returned a 5-point block under the stack.');
+    }
+  } else if (roll === 0) {
+    log(game, message + ' No damage.');
+  } else {
+    const taken = site.blocks.splice(-Math.min(roll, site.blocks.length));
+    const bases = taken.filter((block) => block === 5).length;
+    player.bases += bases;
+    player.ones += taken.length - bases;
+    log(game, message + ' Took ' + taken.length + (taken.length === 1 ? ' block' : ' blocks') +
+      ' for ' + taken.reduce((sum, block) => sum + block, 0) + ' points.' + (site.blocks.length ? '' : ' Landmark down!'));
+  }
+  const center = game.landmarks.at(-1);
+  if (center.locked && game.landmarks.slice(0, -1).every((site) => !site.blocks.length)) {
+    center.locked = false;
+    center.blocks = blocksFor(center.capacity);
+    log(game, center.name + ' is open. The final tower rises!');
+  }
+  if (!center.locked && !center.blocks.length) {
+    const high = Math.max(...game.players.map(points));
+    game.winnerIds = game.players.filter((candidate) => points(candidate) === high).map((candidate) => candidate.id);
+    game.phase = 'finished';
+  } else {
+    nextTurn(game);
+  }
+}
+
+function readyDuel(game, seat, number, rng) {
+  const duel = game.duel;
+  requireRule(game.phase === 'duel' && duel.number === number && duel.seats.includes(seat), 'This roll-off has moved on.');
+  requireRule(!duel.ready[seat], 'Your die is already ready.');
+  duel.ready[seat] = true;
+  const [a, b] = duel.seats;
+  if (!duel.ready[a] || !duel.ready[b]) return;
+  const first = rng(6) + 1;
+  const second = rng(6) + 1;
+  game.lastDuel = { number: duel.number, seats: [a, b], values: [first, second] };
+  const words = game.players[a].name + ' rolled ' + first + ' and ' + game.players[b].name + ' rolled ' + second + '.';
+  if (first === second) {
+    log(game, words + ' Roll again.');
+    game.duel = { number: ++game.duelNumber, seats: duel.seats, ready: {} };
+    return;
+  }
+  const winner = first > second ? a : b;
+  const loser = first > second ? b : a;
+  const distance = Math.min(first, second);
+  game.phase = 'shove';
+  game.duel = null;
+  game.move = { actor: winner, pawn: loser, distance, shove: true };
+  game.shovedActive ||= loser === game.active;
+  log(game, words + ' ' + game.players[winner].name + ' chooses a ' + distance + '-square shove.');
+}
+
+function commitPath(game, seat, path) {
+  const movement = game.move;
+  requireRule((game.phase === 'move' || game.phase === 'shove') && movement.actor === seat, 'It is not your move.');
+  requireRule(Array.isArray(path) && path.length === movement.distance, 'Use the full distance shown on the die.');
+  const visited = [game.players[movement.pawn].square];
+  for (const square of path) {
+    requireRule(legalSteps(visited, movement.distance - visited.length + 1).includes(square), 'Choose adjacent squares without repeating a square.');
+    visited.push(square);
+  }
+  const player = game.players[movement.pawn];
+  player.square = visited.at(-1);
+  log(game, movement.shove
+    ? game.players[seat].name + ' sent ' + player.name + ' to ' + coordinate(player.square) + '.'
+    : player.name + ' moved to ' + coordinate(player.square) + '.');
+  afterArrival(game, movement.pawn);
+}
+
+export function act(game, seat, action, rng = randomInt) {
+  if (action.type === 'ready') return readyDuel(game, seat, action.number, rng);
+  requireRule(action.version === game.version, 'The board changed. Try again from the current turn.');
+  if (action.type === 'start' || action.type === 'rematch') {
+    requireRule(seat === 0 && game.players.length >= 2 &&
+      (action.type === 'start' ? game.phase === 'lobby' : game.phase === 'finished'), 'Only the host can start with at least two players.');
+    return start(game);
+  }
+  if (action.type === 'path') return commitPath(game, seat, action.path);
+  requireRule(game.active === seat && ['turn', 'landed'].includes(game.phase), 'It is not your turn.');
+  if (action.type === 'attack') return attack(game, seat, rng);
+  if (action.type === 'pass' && game.phase === 'landed') {
+    log(game, game.players[seat].name + ' passed on the attack.');
+    return nextTurn(game);
+  }
+  requireRule(action.type === 'roll' && game.phase === 'turn', 'That action is unavailable.');
+  const distance = rng(6) + 1;
+  game.phase = 'move';
+  game.move = { actor: seat, pawn: seat, distance, shove: false };
+  game.lastRoll = { kind: 'move', value: distance, seat };
+  log(game, game.players[seat].name + ' rolled ' + distance + ' to move.');
+}

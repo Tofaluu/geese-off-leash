@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, addPlayer, newGame, publicGame } from './game.mjs';
+import { ATTACK_FACES, legalSteps, points } from './public/board.mjs';
+
+function run(game, seat, type, fields = {}, rolls = []) {
+  act(game, seat, { type, version: game.version, ...fields }, (max) => {
+    const result = rolls.shift();
+    assert.ok(Number.isInteger(result) && result >= 0 && result < max);
+    return result;
+  });
+  game.version++;
+}
+
+function fixture() {
+  const player = (name) => ({ id: name, name, token: 'private-' + name });
+  const game = newGame('ABCDEFG', player('Sam'));
+  addPlayer(game, player('Cathy'));
+  run(game, 0, 'start');
+  return game;
+}
+
+test('movement uses the full roll, rejects repeats and clashes on an ordinary square', () => {
+  const game = fixture();
+  game.players[1].square = 10;
+  run(game, 0, 'roll', {}, [1]);
+  assert.throws(() => run(game, 0, 'path', { path: [1] }), /full distance/);
+  assert.throws(() => run(game, 0, 'path', { path: [1, 0] }), /adjacent squares/);
+  run(game, 0, 'path', { path: [1, 10] });
+  assert.equal(game.phase, 'duel');
+  assert.deepEqual(game.duel.seats, [0, 1]);
+});
+
+test('both dice reveal together, ties reroll, and the winner moves the loser by that roll', () => {
+  const game = fixture();
+  game.players[1].square = 1;
+  run(game, 0, 'roll', {}, [0]);
+  run(game, 0, 'path', { path: [1] });
+  const number = game.duel.number;
+  run(game, 0, 'ready', { number });
+  const snapshot = publicGame(game, 'Sam');
+  assert.deepEqual(snapshot.duel.ready, ['0']);
+  assert.equal(snapshot.lastDuel, null);
+  assert.ok(snapshot.players.every((player) => !('token' in player)));
+  run(game, 1, 'ready', { number }, [2, 2]);
+  assert.equal(game.phase, 'duel');
+  assert.equal(game.duel.number, number + 1);
+  assert.throws(() => run(game, 1, 'ready', { number }), /moved on/);
+  run(game, 1, 'ready', { number: number + 1 });
+  run(game, 0, 'ready', { number: number + 1 }, [1, 5]);
+  assert.deepEqual(game.move, { actor: 1, pawn: 0, distance: 2, shove: true });
+  assert.throws(() => run(game, 0, 'path', { path: [2, 3] }), /not your move/);
+  run(game, 1, 'path', { path: [2, 3] });
+  assert.equal(game.players[0].square, 3);
+  assert.equal(game.active, 1);
+});
+
+test('attack rolls award block values and return a 1-point block before a 5-point block', () => {
+  const game = fixture();
+  const site = game.landmarks[0];
+  const [sam, cathy] = game.players;
+  sam.square = site.square;
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(3)]);
+  assert.equal(points(sam), 3);
+  assert.deepEqual(site.blocks, [5, 1]);
+  cathy.square = game.landmarks[1].square;
+  run(game, 1, 'attack', {}, [ATTACK_FACES.indexOf(-1)]);
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(-1)]);
+  assert.equal(points(sam), 2);
+  assert.deepEqual(site.blocks, [5, 1, 1]);
+  run(game, 1, 'attack', {}, [ATTACK_FACES.indexOf(0)]);
+  sam.ones = 0;
+  sam.bases = 1;
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(-1)]);
+  assert.equal(points(sam), 0);
+  assert.deepEqual(site.blocks, [5, 5, 1, 1]);
+});
+
+test('four outer landmarks unlock a seven-block final tower and top score wins', () => {
+  const game = fixture();
+  for (const site of game.landmarks.slice(0, 4)) {
+    site.blocks = [5];
+    game.players[game.active].square = site.square;
+    run(game, game.active, 'attack', {}, [2]);
+  }
+  const center = game.landmarks.at(-1);
+  assert.equal(center.locked, false);
+  assert.equal(center.blocks.length, 7);
+  center.blocks = [5];
+  game.players[0].square = center.square;
+  run(game, 0, 'attack', {}, [2]);
+  assert.equal(game.phase, 'finished');
+  assert.deepEqual(game.winnerIds, ['Sam']);
+  assert.equal(points(game.players[0]), 15);
+  run(game, 0, 'rematch');
+  assert.equal(game.landmarks.at(-1).locked, true);
+  assert.equal(points(game.players[0]), 0);
+});
+
+test('the path can turn at a wall to complete an exact shove', () => {
+  assert.ok(legalSteps([1, 0], 5).includes(9));
+  assert.ok(!legalSteps([1, 0], 5).includes(1));
+});

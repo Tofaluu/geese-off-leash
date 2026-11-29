@@ -1,0 +1,5 @@
+.rooms/
+.taste-skill/
+*.log
+*.pid
+node_modules/

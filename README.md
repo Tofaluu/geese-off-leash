@@ -1,0 +1,21 @@
+# Geese Off Leash!
+
+A browser playtest of a 2–4 player tabletop game set on a fictionalized University of Waterloo campus board. Players take turns moving, clash on occupied squares, and collect blocks from five landmark towers.
+
+## Host a playtest on a laptop
+
+1. With Node.js 22 or newer installed, open a terminal in this folder and run `npm start`. The local game opens at `http://127.0.0.1:8787`. There are no packages to install.
+2. To invite remote testers, install Cloudflare's `cloudflared` and run `cloudflared tunnel --url http://127.0.0.1:8787` in a second terminal. Open the generated HTTPS URL yourself, choose **Create room**, then select **Copy room link** and send it to the group.
+3. After 2–4 people join, select **Start game**. Keep the laptop awake and both processes running during the session. A restarted Quick Tunnel generates a new public URL.
+
+Seats are saved in the browser, so players can refresh or return to the same room link on the same browser. For multiple players on one computer, use separate browser profiles. Room state is saved locally in `.rooms/` and expires after seven days of inactivity. Each seat is linked to its original browser and public origin.
+
+## Playtest rules
+
+- Roll a d6 and spend the full result moving through adjacent squares. Paths can turn, and a path cannot visit a square twice. Landing triggers tile effects.
+- On an occupied tile, both players roll d6 and see the results together. Both reroll a tie. The winner chooses the loser's shove path, using the losing roll as the exact distance. A shove can cause another roll-off. If the current player is shoved, their turn ends after the roll-offs.
+- On a standing landmark, choose whether to hit it. You may hit in place at the start of your turn or roll for movement. An attack ends your turn.
+- The attack faces are −1, 0, 1, 1, 2, and 3. Positive rolls take blocks from the top. Each upper block is worth 1 point, and the original base is worth 5. Spending a block on −1 deducts its points. Prefer a 1-point block and otherwise slide a 5-point block under the stack. A full stack or empty player inventory makes −1 a miss.
+- The center opens once the four outer towers fall. After destroying the seven-block center, the highest score wins. Tied leaders share the win.
+
+Run `npm test` to check the rules engine.
