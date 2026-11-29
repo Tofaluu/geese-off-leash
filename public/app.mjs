@@ -1,4 +1,4 @@
-import { ATTACK_FACES, DEFAULT_LAYOUT, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
 import { paintGoose } from './goose-model.mjs';
 import { createSolo, openSolo, soloRequest } from './solo.mjs';
 
@@ -331,6 +331,16 @@ function directionBetween(from, to) {
   return Math.atan2(from.y - to.y, to.x - from.x);
 }
 
+function pawnPosition(space, layout) {
+  const left = 100 * space.x / layout.width + '%';
+  const top = 100 * space.y / layout.height + '%';
+  if (!LANDMARKS.some((site) => site.square === space.id)) return { left, top };
+  return {
+    left: 'calc(' + left + ' + var(--landmark-pawn-x))',
+    top: 'calc(' + top + ' + var(--landmark-pawn-y))',
+  };
+}
+
 function visibleRollOff() {
   const result = game.lastDuel;
   if (!game.duel) return result;
@@ -404,10 +414,7 @@ async function playMovement() {
   const stops = move.path.map((id) => spaces.get(id));
   const goose = el('span', 'moving-goose');
   boardMotion.append(goose);
-  const position = (space) => ({
-    left: 100 * space.x / layout.width + '%',
-    top: 100 * space.y / layout.height + '%',
-  });
+  const position = (space) => pawnPosition(space, layout);
 
   try {
     if (stops.some((space) => !space) || !game.players[move.seat]) return;
@@ -496,11 +503,7 @@ function drawDraftGoose(layout, movement, origin, preview) {
   const player = game.players[movement.pawn];
   const end = preview.at(-1) ?? origin;
   const position = (id) => layout.spaces.find((space) => space.id === id);
-  const place = (id) => {
-    const { x, y } = position(id);
-    piece.style.left = 100 * x / layout.width + '%';
-    piece.style.top = 100 * y / layout.height + '%';
-  };
+  const place = (id) => Object.assign(piece.style, pawnPosition(position(id), layout));
   if (!piece) {
     piece = el('span', 'draft-goose');
     piece.dataset.seat = movement.pawn;

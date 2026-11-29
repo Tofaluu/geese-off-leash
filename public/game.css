@@ -226,6 +226,8 @@ dialog::backdrop { background: #102c20aa; }
 }
 [data-layout="trails"] .coordinates { display: none; }
 [data-layout="trails"] .board-middle {
+  --landmark-pawn-x: clamp(10px, 3.2cqw, 26px);
+  --landmark-pawn-y: clamp(5px, 1.3cqw, 10px);
   display: block;
   position: relative;
   container-type: inline-size;
@@ -451,11 +453,15 @@ dialog::backdrop { background: #102c20aa; }
 [data-layout="trails"] .tile:has(.pawn-row) { z-index: 3; }
 [data-layout="trails"] .tile.available:has(.pawn-row) { z-index: 4; }
 [data-layout="trails"] .tile .pawn-row {
+  z-index: 3;
   inset: 50% auto auto 50%;
   transform: translate(-50%, -80%);
   gap: 0;
 }
-[data-layout="trails"] .tile.site .pawn-row { left: 87%; top: 47%; }
+[data-layout="trails"] .tile.site .pawn-row {
+  left: calc(50% + var(--landmark-pawn-x));
+  top: calc(50% + var(--landmark-pawn-y));
+}
 .board-pawn {
   width: 52px;
   width: clamp(33px, 11.5cqw, 63px);
