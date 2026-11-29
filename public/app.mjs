@@ -335,7 +335,9 @@ function rollBesideGoose(player, index) {
 
   const { kind, value } = result;
   const text = value === -1 ? '−1' : kind === 'attack' && value > 0 ? '+' + value : String(value);
-  const badge = el('span', 'board-roll roll-' + kind, text);
+  const badge = el('span', 'board-roll roll-' + kind);
+  badge.dataset.value = text;
+  badge.append(dieVisual({ type: kind === 'attack' ? 'attack' : 'move', value, face: result.face }));
   const die = kind === 'duel' ? 'roll-off' : kind === 'move' ? 'movement' : 'attack';
   badge.title = player.name + ' rolled ' + text + ' on the ' + die + ' die';
   return badge;
@@ -628,8 +630,7 @@ function panel(title, hint, items = []) {
   }
 }
 
-function dieCard({ title, caption, type = 'move', value, face, tumble = false, waiting = false, previous = false }) {
-  const card = el('div', 'die-card' + (previous ? ' last-die' : ''));
+function dieVisual({ type, value, face, tumble, waiting }) {
   const visual = el('span', 'die-view' + (waiting ? ' waiting' : ''));
   visual.setAttribute('aria-hidden', 'true');
   const cube = el('span', 'die-cube' + (tumble ? ' tumbling' : '') + (type === 'attack' ? ' attack-cube' : ''));
@@ -638,6 +639,7 @@ function dieCard({ title, caption, type = 'move', value, face, tumble = false, w
   cube.style.setProperty('--face-turn', cubeTurns[index] ?? cubeTurns[0]);
   faces.forEach((number, side) => {
     const sideElement = el('span', 'die-face face-' + side);
+    if (side === index) sideElement.classList.add('rolled-face');
     if (type === 'attack') {
       sideElement.textContent = number === -1 ? '−1' : number > 0 ? '+' + number : '0';
     } else {
@@ -651,6 +653,12 @@ function dieCard({ title, caption, type = 'move', value, face, tumble = false, w
     cube.append(sideElement);
   });
   visual.append(cube);
+  return visual;
+}
+
+function dieCard({ title, caption, type = 'move', value, face, tumble = false, waiting = false, previous = false }) {
+  const card = el('div', 'die-card' + (previous ? ' last-die' : ''));
+  const visual = dieVisual({ type, value, face, tumble, waiting });
   const faceValue = value === -1 ? '−1' : value;
   const description = value === undefined ? caption : (caption ? caption + ' · ' : '') + 'Rolled ' + faceValue;
   const label = el('span', 'die-label');
