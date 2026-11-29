@@ -5,17 +5,15 @@ export function cpuSeatForAction(game) {
     return game.duel.seats.find((seat) => game.players[seat].cpu && !game.duel.ready[seat]);
   }
   const seat = game.move?.actor ?? game.active;
-  if (['turn', 'landed', 'move', 'shove'].includes(game.phase) && game.players[seat].cpu) return seat;
+  if (['turn', 'landed', 'move', 'shove', 'duel-attack'].includes(game.phase) && game.players[seat].cpu) return seat;
 }
 
 export function cpuAction(game, seat) {
   const action = { version: game.version };
   if (game.phase === 'duel') return { ...action, type: 'ready', number: game.duel.number };
+  if (game.phase === 'landed' || game.phase === 'duel-attack') return { ...action, type: 'attack' };
+  if (game.phase === 'turn') return { ...action, type: 'roll' };
   const standing = game.landmarks.filter((site) => site.blocks.length);
-  if (game.phase === 'turn' || game.phase === 'landed') {
-    const canHit = standing.some((site) => site.square === game.players[seat].square);
-    return { ...action, type: canHit ? 'attack' : 'roll' };
-  }
   const layout = layoutFor(game.layout);
   const { pawn, distance, shove } = game.move;
   const distances = distancesToLandmarks(layout, standing);

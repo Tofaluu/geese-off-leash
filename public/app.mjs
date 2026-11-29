@@ -81,7 +81,7 @@ const roomPath = () => '/api/rooms/' + code;
 
 function setGame(next) {
   if (game && next.version <= game.version) return;
-  if (!game || JSON.stringify(next.move) !== JSON.stringify(game.move)) route = [];
+  if (!game || next.phase !== game.phase || JSON.stringify(next.move) !== JSON.stringify(game.move)) route = [];
   game = next;
   render();
 }
@@ -266,7 +266,7 @@ function renderBoard() {
   document.querySelector('#trail-legend').hidden = !isTrail;
   const sites = game?.landmarks || makeLandmarks();
   const players = game?.players || [];
-  const movement = game?.move;
+  const movement = ['move', 'shove'].includes(game?.phase) ? game.move : null;
   const origin = movement ? players[movement.pawn].square : null;
   const choosing = movement && movement.actor === seat();
   const path = choosing ? [origin, ...route] : [];
@@ -396,6 +396,16 @@ function renderControls() {
       controls.append(pair);
       return;
     }
+    case 'duel-attack':
+    case 'landed': {
+      const wonDuel = game.phase === 'duel-attack';
+      const attacker = wonDuel ? game.move.actor : game.active;
+      const player = players[attacker];
+      const site = game.landmarks.find((entry) => entry.square === player.square);
+      if (attacker !== you) return panel(player.name + ' attacks', player.name + ' rolls the attack die at ' + site.name + '.');
+      return panel(wonDuel ? 'You won the attack' : 'You reached ' + site.name,
+        'Roll the attack die at ' + site.name + '. ' + site.blocks.length + ' blocks left.', [attack]);
+    }
     case 'move':
     case 'shove': {
       const { actor, pawn: moved, distance, shove } = game.move;
@@ -425,14 +435,8 @@ function renderControls() {
       return;
     }
     default: {
-      const site = game.landmarks.find((entry) => entry.square === active.square && entry.blocks.length);
-      if (!yourTurn) return panel(active.name + '’s turn', site ? active.name + ' is at ' + site.name + '.' : 'Wait for ' + active.name + ' to move.');
-      if (game.phase === 'landed') {
-        return panel('You reached ' + site.name, site.blocks.length + ' blocks left. Roll the attack die or end your turn.',
-          [attack, button('End turn', () => perform('pass'))]);
-      }
-      const roll = button('Roll to move', () => perform('roll'), site ? '' : 'primary');
-      panel('Your turn', site ? 'You’re on ' + site.name + '. Hit it or roll to move.' : 'Roll a d6, then choose a path on the board.', site ? [attack, roll] : [roll]);
+      if (!yourTurn) return panel(active.name + '’s turn', 'Wait for ' + active.name + ' to move.');
+      panel('Your turn', 'Roll a d6, then choose a path on the board.', [button('Roll to move', () => perform('roll'), 'primary')]);
     }
   }
 }

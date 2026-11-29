@@ -15,8 +15,8 @@ Seats are saved in the browser, so players can refresh or return to the same roo
 ## Playtest rules
 
 - Roll a d6 and follow the campus paths for exactly that many connected spaces. Junctions offer different routes. A move cannot visit a space twice. Landing triggers effects.
-- On an occupied tile, both players roll d6 and see the results together. Both reroll a tie. The winner chooses the loser's shove path, using the losing roll as the exact distance. A shove can cause another roll-off. If the current player is shoved, their turn ends after the roll-offs.
-- On a standing landmark, choose whether to hit it. You may hit in place at the start of your turn or roll for movement. An attack ends your turn.
+- On an occupied space, both players roll d6 and see the results together. Both reroll a tie. The winner sends the loser along a connected path for the exact number the loser rolled. At a standing landmark, the winner rolls the attack die after the shove, including when the winner was defending. A shove can cause another roll-off.
+- Finish your move on the exact space of a standing landmark to attack that turn. Passing through, starting on the landmark, or being shoved onto an empty landmark gives no attack.
 - The attack faces are −1, 0, 1, 1, 2, and 3. Positive rolls take blocks from the top. Each upper block is worth 1 point, and the original base is worth 5. Spending a block on −1 deducts its points. Prefer a 1-point block and otherwise slide a 5-point block under the stack. A full stack or empty player inventory makes −1 a miss.
 - The center opens once the four outer towers fall. After destroying the seven-block center, the highest score wins. Tied leaders share the win.
 

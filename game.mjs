@@ -17,7 +17,7 @@ export function newGame(code, player) {
     code, layout: 'trails', version: 0, phase: 'lobby', players: [player], active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
     move: null, duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
-    shovedActive: false, winnerIds: [],
+    winnerIds: [],
   };
 }
 
@@ -53,10 +53,9 @@ function nextTurn(game) {
   game.phase = 'turn';
   game.move = null;
   game.duel = null;
-  game.shovedActive = false;
 }
 
-function afterArrival(game, seat) {
+function afterArrival(game, seat, shoved = false) {
   const player = game.players[seat];
   const opponent = game.players.findIndex((other, index) => index !== seat && player.square === other.square);
   game.move = null;
@@ -67,7 +66,7 @@ function afterArrival(game, seat) {
     return;
   }
   game.duel = null;
-  if (!game.shovedActive && siteUnder(game, game.active)) {
+  if (!shoved && siteUnder(game, seat)) {
     game.phase = 'landed';
   } else {
     nextTurn(game);
@@ -89,7 +88,6 @@ function start(game) {
   game.duel = null;
   game.lastDuel = null;
   game.lastRoll = null;
-  game.shovedActive = false;
   game.winnerIds = [];
   game.activity = [];
   log(game, 'The flock is loose. ' + game.players[0].name + ' goes first.');
@@ -134,6 +132,9 @@ function attack(game, seat, rng) {
     const high = Math.max(...game.players.map(points));
     game.winnerIds = game.players.filter((candidate) => points(candidate) === high).map((candidate) => candidate.id);
     game.phase = 'finished';
+    game.move = null;
+  } else if (game.phase === 'duel-attack') {
+    afterArrival(game, game.move.pawn, true);
   } else {
     nextTurn(game);
   }
@@ -161,7 +162,6 @@ function readyDuel(game, seat, number, rng) {
   game.phase = 'shove';
   game.duel = null;
   game.move = { actor: winner, pawn: loser, distance, shove: true };
-  game.shovedActive ||= loser === game.active;
   log(game, words + ' ' + game.players[winner].name + ' chooses a ' + distance + '-space shove.');
 }
 
@@ -180,7 +180,13 @@ function commitPath(game, seat, path) {
   log(game, movement.shove
     ? game.players[seat].name + ' sent ' + player.name + ' to ' + layout.label(player.square) + '.'
     : player.name + ' moved to ' + layout.label(player.square) + '.');
-  afterArrival(game, movement.pawn);
+  const contestedLandmark = movement.shove && siteUnder(game, movement.actor);
+  if (contestedLandmark) {
+    game.phase = 'duel-attack';
+    log(game, game.players[movement.actor].name + ' won the attack at ' + contestedLandmark.name + '.');
+  } else {
+    afterArrival(game, movement.pawn, movement.shove);
+  }
 }
 
 export function act(game, seat, action, rng = randomInt) {
@@ -192,12 +198,13 @@ export function act(game, seat, action, rng = randomInt) {
     return start(game);
   }
   if (action.type === 'path') return commitPath(game, seat, action.path);
-  requireRule(game.active === seat && ['turn', 'landed'].includes(game.phase), 'It is not your turn.');
-  if (action.type === 'attack') return attack(game, seat, rng);
-  if (action.type === 'pass' && game.phase === 'landed') {
-    log(game, game.players[seat].name + ' passed on the attack.');
-    return nextTurn(game);
+  if (action.type === 'attack') {
+    const earnedAttack = (game.phase === 'landed' && game.active === seat) ||
+      (game.phase === 'duel-attack' && game.move.actor === seat);
+    requireRule(earnedAttack, 'You can only attack on landing or after winning the landmark roll-off.');
+    return attack(game, seat, rng);
   }
+  requireRule(game.active === seat, 'It is not your turn.');
   requireRule(action.type === 'roll' && game.phase === 'turn', 'That action is unavailable.');
   const distance = rng(6) + 1;
   game.phase = 'move';

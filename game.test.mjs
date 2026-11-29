@@ -56,22 +56,72 @@ test('both dice reveal together, ties reroll, and the winner moves the loser by 
   assert.equal(game.active, 1);
 });
 
+test('a landmark attack requires an exact landing and happens before the turn advances', () => {
+  const passed = fixture();
+  run(passed, 0, 'roll', {}, [2]);
+  run(passed, 0, 'path', { path: [1, 20, 3] });
+  assert.equal(passed.phase, 'turn');
+  assert.equal(passed.active, 1);
+  assert.equal(passed.landmarks[0].blocks.length, 5);
+
+  const game = fixture();
+  run(game, 0, 'roll', {}, [1]);
+  run(game, 0, 'path', { path: [1, 20] });
+  assert.equal(game.phase, 'landed');
+  assert.equal(game.turn, 1);
+  assert.throws(() => run(game, 0, 'roll'), /unavailable/);
+  assert.throws(() => run(game, 0, 'pass'), /unavailable/);
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(2)]);
+  assert.equal(game.landmarks[0].blocks.length, 3);
+  assert.equal(game.turn, 2);
+  run(game, 1, 'roll', {}, [0]);
+  run(game, 1, 'path', { path: [70] });
+  assert.equal(game.active, 0);
+  assert.throws(() => run(game, 0, 'attack'), /only attack on landing/);
+});
+
+test('only the landmark roll-off winner attacks after shoving, even as defender', () => {
+  for (const winner of [0, 1]) {
+    const game = fixture();
+    game.players[1].square = 20;
+    run(game, 0, 'roll', {}, [1]);
+    run(game, 0, 'path', { path: [1, 20] });
+    const { number } = game.duel;
+    run(game, 0, 'ready', { number });
+    run(game, 1, 'ready', { number }, winner === 0 ? [4, 0] : [0, 4]);
+    assert.equal(game.phase, 'shove');
+    run(game, winner, 'path', { path: [11] });
+    assert.equal(game.phase, 'duel-attack');
+    assert.equal(game.turn, 1);
+    assert.throws(() => run(game, 1 - winner, 'attack'), /only attack on landing/);
+    run(game, winner, 'attack', {}, [ATTACK_FACES.indexOf(3)]);
+    assert.equal(points(game.players[winner]), 3);
+    assert.equal(points(game.players[1 - winner]), 0);
+    assert.equal(game.turn, 2);
+  }
+});
+
 test('attack rolls award block values and return a 1-point block before a 5-point block', () => {
   const game = fixture();
   const site = game.landmarks[0];
   const [sam, cathy] = game.players;
   sam.square = site.square;
+  game.phase = 'landed';
   run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(3)]);
   assert.equal(points(sam), 3);
   assert.deepEqual(site.blocks, [5, 1]);
   cathy.square = game.landmarks[1].square;
+  game.phase = 'landed';
   run(game, 1, 'attack', {}, [ATTACK_FACES.indexOf(-1)]);
+  game.phase = 'landed';
   run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(-1)]);
   assert.equal(points(sam), 2);
   assert.deepEqual(site.blocks, [5, 1, 1]);
+  game.phase = 'landed';
   run(game, 1, 'attack', {}, [ATTACK_FACES.indexOf(0)]);
   sam.ones = 0;
   sam.bases = 1;
+  game.phase = 'landed';
   run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(-1)]);
   assert.equal(points(sam), 0);
   assert.deepEqual(site.blocks, [5, 5, 1, 1]);
@@ -82,6 +132,7 @@ test('four outer landmarks unlock a seven-block final tower and top score wins',
   for (const site of game.landmarks.slice(0, 4)) {
     site.blocks = [5];
     game.players[game.active].square = site.square;
+    game.phase = 'landed';
     run(game, game.active, 'attack', {}, [2]);
   }
   const center = game.landmarks.at(-1);
@@ -89,6 +140,7 @@ test('four outer landmarks unlock a seven-block final tower and top score wins',
   assert.equal(center.blocks.length, 7);
   center.blocks = [5];
   game.players[0].square = center.square;
+  game.phase = 'landed';
   run(game, 0, 'attack', {}, [2]);
   assert.equal(game.phase, 'finished');
   assert.deepEqual(game.winnerIds, ['Sam']);
