@@ -57,7 +57,7 @@ test('both dice reveal together, ties reroll, and the winner moves the loser by 
   assert.equal(game.active, 1);
 });
 
-test('a landmark attack requires an exact landing and happens before the turn advances', () => {
+test('a landmark attack follows an exact landing and can repeat on a later turn while staying', () => {
   const passed = fixture();
   run(passed, 0, 'roll', {}, [2]);
   run(passed, 0, 'path', { path: [1, 20, 3] });
@@ -75,10 +75,32 @@ test('a landmark attack requires an exact landing and happens before the turn ad
   run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(2)]);
   assert.equal(game.landmarks[0].blocks.length, 3);
   assert.equal(game.turn, 2);
+  assert.throws(() => run(game, 0, 'attack'), /only attack on your turn/);
   run(game, 1, 'roll', {}, [0]);
   run(game, 1, 'path', { path: [70] });
   assert.equal(game.active, 0);
-  assert.throws(() => run(game, 0, 'attack'), /only attack on landing/);
+  const secondOne = ATTACK_FACES.lastIndexOf(1);
+  run(game, 0, 'attack', {}, [secondOne]);
+  assert.equal(game.lastRoll.value, 1);
+  assert.equal(game.lastRoll.face, secondOne);
+  assert.equal(game.landmarks[0].blocks.length, 2);
+  assert.equal(game.turn, 4);
+});
+
+test('a goose shoved onto an empty landmark can attack there on its next turn', () => {
+  const game = fixture();
+  game.players[1].square = 1;
+  run(game, 0, 'roll', {}, [0]);
+  run(game, 0, 'path', { path: [1] });
+  const { number } = game.duel;
+  run(game, 0, 'ready', { number });
+  run(game, 1, 'ready', { number }, [5, 0]);
+  run(game, 0, 'path', { path: [20] });
+  assert.equal(game.phase, 'turn');
+  assert.equal(game.active, 1);
+  assert.equal(game.landmarks[0].blocks.length, 5);
+  run(game, 1, 'attack', {}, [ATTACK_FACES.indexOf(2)]);
+  assert.equal(game.landmarks[0].blocks.length, 3);
 });
 
 test('only the landmark roll-off winner attacks after shoving, even as defender', () => {
@@ -94,7 +116,7 @@ test('only the landmark roll-off winner attacks after shoving, even as defender'
     run(game, winner, 'path', { path: [11] });
     assert.equal(game.phase, 'duel-attack');
     assert.equal(game.turn, 1);
-    assert.throws(() => run(game, 1 - winner, 'attack'), /only attack on landing/);
+    assert.throws(() => run(game, 1 - winner, 'attack'), /only attack on your turn/);
     run(game, winner, 'attack', {}, [ATTACK_FACES.indexOf(3)]);
     assert.equal(points(game.players[winner]), 3);
     assert.equal(points(game.players[1 - winner]), 0);

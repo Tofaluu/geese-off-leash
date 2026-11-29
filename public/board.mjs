@@ -18,6 +18,10 @@ export function makeLandmarks() {
   }));
 }
 
+export function standingLandmarkAt(landmarks, square) {
+  return landmarks.find((site) => site.square === square && site.blocks.length);
+}
+
 export function blocksFor(capacity) {
   return [5, ...Array(capacity - 1).fill(1)];
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f6ee">
+  <meta name="theme-color" content="#eeeadd">
   <meta name="description" content="A 2–4 player campus board game. Roll, clash, and knock down landmarks.">
   <title>Geese Off Leash! · Campus board game</title>
   <link rel="icon" href="/goose.png">
@@ -43,6 +43,7 @@
     </section>
     <aside class="turn-side" aria-label="Game controls">
       <section id="controls" class="controls" aria-label="Room and turn controls"></section>
+      <section id="dice-tray" class="dice-tray" aria-label="Dice tray" hidden></section>
       <p id="announcement" role="status" class="visually-hidden"></p>
       <p id="message" class="message" role="status" hidden></p>
     </aside>
@@ -54,7 +55,7 @@
     <ol class="rules-list">
       <li><strong>Move.</strong> Roll a d6 and follow the marked paths for exactly that many spaces. At a junction, choose an open route. You can use each space only once per move, including your starting space. Effects trigger when you land.</li>
       <li><strong>Clash.</strong> When two geese share a landing space, both tap Roll d6. The dice reveal together. Ties reroll. The winner shoves the loser along a connected path for the exact number the loser rolled. At a standing landmark, the winner then rolls the attack die, even if they were defending. The shove can trigger another roll-off.</li>
-      <li><strong>Hit a landmark.</strong> Finish your move on the exact space of a standing landmark and roll the attack die that turn. Passing through or starting on the space gives you no attack. A shove onto an empty landmark gives you no attack.</li>
+      <li><strong>Hit a landmark.</strong> Finish your move on the exact space of a standing landmark and roll the attack die that turn. On later turns, if you’re still on a standing landmark, you may attack once or move away. If a shove sends you onto an empty landmark, you can attack there on your next turn.</li>
       <li><strong>Collect blocks.</strong> The attack die has faces <span id="attack-faces">−1, 0, 1, 1, 2, 3</span>. Positive rolls take up to that many blocks from the top. On −1, return one collected 1-point block to the top. If you have only 5-point blocks, return one under the stack. If the tower is full or you have no blocks, nothing happens. A 0 also does nothing.</li>
       <li><strong>Win.</strong> Knock down the four outer towers to open the seven-block Davis Centre. Once it falls, the most points wins. Players tied for the highest score share the win.</li>
     </ol>

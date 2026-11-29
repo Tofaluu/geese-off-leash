@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, layoutFor, legalSteps, makeLandmarks, points } from './public/board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, layoutFor, legalSteps, makeLandmarks, points, standingLandmarkAt } from './public/board.mjs';
 
 export class RuleError extends Error {
   constructor(message, status = 409) {
@@ -44,7 +44,7 @@ function log(game, text) {
 }
 
 function siteUnder(game, seat) {
-  return game.landmarks.find((site) => site.square === game.players[seat].square && site.blocks.length);
+  return standingLandmarkAt(game.landmarks, game.players[seat].square);
 }
 
 function nextTurn(game) {
@@ -95,10 +95,11 @@ function start(game) {
 
 function attack(game, seat, rng) {
   const site = siteUnder(game, seat);
-  requireRule(site, 'Land on a standing landmark to hit it.');
+  requireRule(site, 'You must be on a standing landmark to hit it.');
   const player = game.players[seat];
-  const roll = ATTACK_FACES[rng(ATTACK_FACES.length)];
-  game.lastRoll = { kind: 'attack', value: roll, seat };
+  const face = rng(ATTACK_FACES.length);
+  const roll = ATTACK_FACES[face];
+  game.lastRoll = { kind: 'attack', value: roll, face, seat, serial: game.version + 1 };
   const message = player.name + ' rolled ' + roll + ' at ' + site.name + '.';
   if (roll === -1) {
     if (site.blocks.length === site.capacity || (!player.ones && !player.bases)) {
@@ -199,9 +200,9 @@ export function act(game, seat, action, rng = randomInt) {
   }
   if (action.type === 'path') return commitPath(game, seat, action.path);
   if (action.type === 'attack') {
-    const earnedAttack = (game.phase === 'landed' && game.active === seat) ||
+    const earnedAttack = (['turn', 'landed'].includes(game.phase) && game.active === seat) ||
       (game.phase === 'duel-attack' && game.move.actor === seat);
-    requireRule(earnedAttack, 'You can only attack on landing or after winning the landmark roll-off.');
+    requireRule(earnedAttack, 'You can only attack on your turn or after winning the landmark roll-off.');
     return attack(game, seat, rng);
   }
   requireRule(game.active === seat, 'It is not your turn.');
@@ -209,6 +210,6 @@ export function act(game, seat, action, rng = randomInt) {
   const distance = rng(6) + 1;
   game.phase = 'move';
   game.move = { actor: seat, pawn: seat, distance, shove: false };
-  game.lastRoll = { kind: 'move', value: distance, seat };
+  game.lastRoll = { kind: 'move', value: distance, seat, serial: game.version + 1 };
   log(game, game.players[seat].name + ' rolled ' + distance + ' to move.');
 }

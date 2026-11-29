@@ -1,4 +1,4 @@
-import { layoutFor, legalSteps } from './public/board.mjs';
+import { layoutFor, legalSteps, standingLandmarkAt } from './public/board.mjs';
 
 export function cpuSeatForAction(game) {
   if (game.phase === 'duel') {
@@ -12,7 +12,10 @@ export function cpuAction(game, seat) {
   const action = { version: game.version };
   if (game.phase === 'duel') return { ...action, type: 'ready', number: game.duel.number };
   if (game.phase === 'landed' || game.phase === 'duel-attack') return { ...action, type: 'attack' };
-  if (game.phase === 'turn') return { ...action, type: 'roll' };
+  if (game.phase === 'turn') {
+    const site = standingLandmarkAt(game.landmarks, game.players[seat].square);
+    return { ...action, type: site ? 'attack' : 'roll' };
+  }
   const standing = game.landmarks.filter((site) => site.blocks.length);
   const layout = layoutFor(game.layout);
   const { pawn, distance, shove } = game.move;
