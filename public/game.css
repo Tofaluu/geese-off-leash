@@ -179,11 +179,11 @@ dialog::backdrop { background: #102c20aa; }
   .wordmark { font-size: 1.03rem; gap: 3px; }
   .wordmark img { width: 34px; height: 34px; }
   .masthead-actions .button { padding-inline: 5px; font-size: .86rem; }
-  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 12px; }
-  .table { grid-row: auto; padding-inline: 8px; }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 8px; }
+  .table { grid-row: auto; padding: 8px; }
   .board-head, .legend { padding-inline: 4px; }
   .turn-side { grid-row: 1; }
-  .board-head { align-items: start; }
+  .board-head { align-items: start; margin-bottom: 8px; }
   .objective { max-width: 41%; }
   .board-frame { padding-right: 5px; padding-bottom: 5px; }
   .board-middle { grid-template-columns: 20px minmax(0, 1fr); }
@@ -192,16 +192,19 @@ dialog::backdrop { background: #102c20aa; }
   .stack .piece { border-bottom-width: 1px; min-height: 1.5px; }
   .site-name { letter-spacing: -.035em; }
   .controls, .panel { padding: 11px; }
-  .flock { padding: 7px; margin-bottom: 7px; }
+  .flock { padding: 5px 7px; margin-bottom: 6px; }
   .flock-heading { padding-inline: 4px; }
   .flock-heading h2 { font-size: .86rem; margin-bottom: 4px; }
   .turn-number { font-size: .75rem; }
   .roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 4px; }
-  .roster li { min-width: 0; padding: 4px; border: 0; gap: 5px; }
+  .roster li { min-width: 0; padding: 2px 4px; border: 0; gap: 5px; }
   .roster .pawn { width: 24px; height: 24px; }
   .roster .player-name { font-size: .8rem; }
   .roster small { font-size: .72rem; }
   .roster .score { font-size: .72rem; }
+  .controls h2 { font-size: 1.12rem; margin-bottom: 5px; }
+  .actions { margin-top: 9px; }
+  .legend { padding-top: 6px; gap: 5px 14px; }
   body:has(#flock:not([hidden])) .foot { display: none; }
   .entry-art { float: right; width: 78px; margin: -3px 0 0 6px; }
   .entry-form { clear: both; }
@@ -533,12 +536,46 @@ dialog::backdrop { background: #102c20aa; }
   .board-frame[data-layout="trails"] { transform: perspective(1700px) rotateX(3deg); }
 }
 @media (max-width: 739px) {
+  .dice-tray { margin-top: 7px; padding: 6px; }
   .die-card { gap: 8px; min-height: 56px; padding-block: 5px; }
   .die-view { --die-size: 29px; }
   .die-face { padding: 3px; }
   .attack-cube .die-face { font-size: .9rem; }
   [data-layout="trails"] .stack { gap: 1px; }
   [data-layout="trails"] .stack .piece { border-bottom-width: 1px; }
+}
+@media (max-width: 739px) and (min-height: 670px) {
+  body:has(#flock:not([hidden])) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    padding-bottom: 8px;
+  }
+  body:has(#flock:not([hidden])) .shell {
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  body:has(#flock:not([hidden])) .table {
+    grid-row: 2;
+    min-height: 0;
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  body:has(#flock:not([hidden])) .board-stage {
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    min-width: 0;
+    container-type: size;
+  }
+  body:has(#flock:not([hidden])) .board-stage .board-frame {
+    width: min(100%, calc(100cqh - 24px));
+    margin: 0 0 6px;
+  }
+  body:has(#flock:not([hidden])) .board-stage .board-frame[data-layout="trails"] {
+    width: min(100%, calc((100cqh - 20px) * 1.219512 + 14px));
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .die-cube.tumbling { animation: tumble 290ms cubic-bezier(.22, .61, .36, 1) both; }
