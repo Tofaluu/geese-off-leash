@@ -2,6 +2,8 @@
 
 A browser playtest of a 2–4 player tabletop game set on a fictionalized University of Waterloo campus board. Players take turns moving, clash on occupied squares, and collect blocks from five landmark towers.
 
+New rooms use two shared crossings that connect three routes through the center of campus. The four outer towers sit along the north and south routes.
+
 Choose **Play vs CPU** on the opening screen for a solo match against Campus Goose. The computer follows the same dice, movement, and roll-off rules.
 
 ## Host a playtest on a laptop

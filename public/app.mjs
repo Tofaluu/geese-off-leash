@@ -1,4 +1,4 @@
-import { ATTACK_FACES, layoutFor, legalSteps, makeLandmarks } from './board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, layoutFor, legalSteps, makeLandmarks } from './board.mjs';
 
 const board = document.querySelector('#board');
 const controls = document.querySelector('#controls');
@@ -233,7 +233,7 @@ function chooseSquare(square) {
 }
 
 function currentLayout() {
-  return layoutFor(game ? game.layout : 'trails');
+  return layoutFor(game ? game.layout : DEFAULT_LAYOUT);
 }
 
 function drawTrails(tiles, layout, path, choices) {

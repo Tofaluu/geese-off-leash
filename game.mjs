@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { ATTACK_FACES, blocksFor, layoutFor, legalSteps, makeLandmarks, points } from './public/board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, blocksFor, layoutFor, legalSteps, makeLandmarks, points } from './public/board.mjs';
 
 export class RuleError extends Error {
   constructor(message, status = 409) {
@@ -14,7 +14,7 @@ function requireRule(condition, message) {
 
 export function newGame(code, player) {
   return {
-    code, layout: 'trails', version: 0, phase: 'lobby', players: [player], active: 0,
+    code, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
     move: null, duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
     winnerIds: [],

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, addPlayer, newGame, publicGame } from './game.mjs';
-import { ATTACK_FACES, layoutFor, legalSteps, points } from './public/board.mjs';
+import { ATTACK_FACES, DEFAULT_LAYOUT, layoutFor, legalSteps, points } from './public/board.mjs';
 import { cpuAction, cpuSeatForAction } from './cpu.mjs';
 
 function run(game, seat, type, fields = {}, rolls = []) {
@@ -13,9 +13,10 @@ function run(game, seat, type, fields = {}, rolls = []) {
   game.version++;
 }
 
-function fixture() {
+function fixture(layout = 'trails') {
   const player = (name) => ({ id: name, name, token: 'private-' + name });
   const game = newGame('ABCDEFG', player('Sam'));
+  game.layout = layout;
   addPlayer(game, player('Cathy'));
   run(game, 0, 'start');
   return game;
@@ -170,8 +171,19 @@ test('a saved grid game keeps its original movement rules', () => {
   assert.equal(game.players[0].square, 2);
 });
 
+test('new rooms use shared crossings and every starting or landing space can spend a full d6 roll', () => {
+  const game = newGame('ABCDEFG', { id: 'host', name: 'Sam' });
+  assert.equal(game.layout, DEFAULT_LAYOUT);
+  const layout = layoutFor(game.layout);
+  assert.deepEqual(layout.neighbors(21).filter((id) => [20, 40, 56].includes(id)).sort(), [20, 40, 56]);
+  assert.deepEqual(layout.neighbors(23).filter((id) => [24, 40, 60].includes(id)).sort(), [24, 40, 60]);
+  for (const { id } of layout.spaces) {
+    assert.ok(legalSteps([id], 6, layout).length > 0, layout.label(id) + ' needs a full d6 route');
+  }
+});
+
 test('the CPU completes a solo game with legal attacks, routes, and roll-offs', () => {
-  const game = fixture();
+  const game = fixture(DEFAULT_LAYOUT);
   game.players[1].cpu = true;
   let seed = 36;
   let sawDuel = false;

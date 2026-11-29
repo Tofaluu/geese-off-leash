@@ -1,4 +1,5 @@
 export const SIZE = 9;
+export const DEFAULT_LAYOUT = 'crossroads';
 const STARTS = [0, 80, 8, 72];
 export const ATTACK_FACES = [-1, 0, 1, 1, 2, 3];
 export const LANDMARKS = [
@@ -49,20 +50,38 @@ const walks = [
   [28, 57], [46, 70],
 ];
 
-const trailSpaces = Object.entries(trailPositions).map(([id, [x, y]]) => ({ id: Number(id), x, y }));
-const trailEdges = walks.flatMap((walk) => walk.slice(1).map((id, index) => [walk[index], id]));
-const trailNeighbors = new Map(trailSpaces.map(({ id }) => [id, []]));
-for (const [a, b] of trailEdges) {
-  trailNeighbors.get(a).push(b);
-  trailNeighbors.get(b).push(a);
+const crossroadsPositions = {
+  0: [94, 133], 1: [204, 247], 72: [95, 675], 27: [227, 555],
+  56: [413, 609], 20: [383, 238], 11: [512, 165], 3: [433, 63],
+  8: [908, 110], 17: [817, 256], 24: [644, 225], 80: [902, 671],
+  31: [790, 549], 60: [640, 603], 40: [510, 416],
+  21: [324, 405], 23: [705, 383], 30: [525, 684],
+};
+
+const crossroadsWalks = [
+  [0, 1, 21, 27, 72], [8, 17, 23, 31, 80],
+  [21, 20, 11, 24, 23], [21, 56, 30, 60, 23],
+  [21, 40, 23], [40, 30], [11, 3],
+];
+
+function makeTrailLayout(positions, routes) {
+  const spaces = Object.entries(positions).map(([id, [x, y]]) => ({ id: Number(id), x, y }));
+  const edges = routes.flatMap((route) => route.slice(1).map((id, index) => [route[index], id]));
+  const neighbors = new Map(spaces.map(({ id }) => [id, []]));
+  for (const [a, b] of edges) {
+    neighbors.get(a).push(b);
+    neighbors.get(b).push(a);
+  }
+  return {
+    kind: 'trails', starts: STARTS, width: 1000, height: 820, spaces, edges,
+    neighbors: (id) => neighbors.get(id) || [],
+    label: (id) => LANDMARKS.find((site) => site.square === id)?.short ||
+      'Path space ' + (spaces.findIndex((space) => space.id === id) + 1),
+  };
 }
 
-const trails = {
-  kind: 'trails', starts: STARTS, width: 1000, height: 820, spaces: trailSpaces, edges: trailEdges,
-  neighbors: (id) => trailNeighbors.get(id) || [],
-  label: (id) => LANDMARKS.find((site) => site.square === id)?.short ||
-    'Path space ' + (trailSpaces.findIndex((space) => space.id === id) + 1),
-};
+const trails = makeTrailLayout(trailPositions, walks);
+const crossroads = makeTrailLayout(crossroadsPositions, crossroadsWalks);
 
 const grid = {
   kind: 'grid', starts: STARTS,
@@ -73,6 +92,7 @@ const grid = {
 };
 
 export function layoutFor(kind) {
+  if (kind === DEFAULT_LAYOUT) return crossroads;
   return kind === 'trails' ? trails : grid;
 }
 
