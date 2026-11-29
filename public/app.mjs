@@ -136,7 +136,8 @@ async function enter(event) {
   if (pending) return;
   const form = event.currentTarget;
   const data = new FormData(form);
-  const name = String(data.get('name')).trim();
+  const solo = event.submitter?.value === 'cpu';
+  const name = String(data.get('name')).trim() || (solo ? 'Player' : '');
   const joining = mode === 'join';
   const candidate = joining ? String(data.get('room')).trim().toUpperCase() : '';
   if (joining && !roomPattern.test(candidate)) return say('Enter the seven-character room code.', true);
@@ -152,9 +153,9 @@ async function enter(event) {
   }
   pending = true;
   say();
-  form.querySelector('button[type="submit"]').disabled = true;
+  for (const submit of form.querySelectorAll('button[type="submit"]')) submit.disabled = true;
   try {
-    const result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name });
+    const result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name, solo });
     code = result.game.code;
     token = result.token;
     rememberToken(code, token);
@@ -165,7 +166,7 @@ async function enter(event) {
     queuePoll();
   } catch (error) {
     say(getError(error), true);
-    form.querySelector('button[type="submit"]').disabled = false;
+    for (const submit of form.querySelectorAll('button[type="submit"]')) submit.disabled = false;
   } finally {
     pending = false;
   }
@@ -195,6 +196,11 @@ function renderEntry() {
   const submit = button(mode === 'host' ? 'Create room' : 'Join room', null, 'primary');
   submit.type = 'submit';
   form.append(submit);
+  if (mode === 'host') {
+    const solo = button('Play vs CPU');
+    Object.assign(solo, { type: 'submit', value: 'cpu', formNoValidate: true });
+    form.append(solo);
+  }
   form.addEventListener('submit', enter);
   controls.append(modes, form);
 }
@@ -442,6 +448,7 @@ function renderDetails() {
     const flags = [];
     if (game.viewer === player.id) flags.push('You');
     if (index === 0) flags.push('Host');
+    if (player.cpu) flags.push('CPU');
     if (game.turn && game.phase !== 'finished' && index === game.active) flags.push('Current turn');
     if (flags.length) name.append(el('small', '', flags.join(' · ')));
     const score = el('span', 'score', player.points + ' pts');

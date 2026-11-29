@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, addPlayer, newGame, publicGame } from './game.mjs';
 import { ATTACK_FACES, layoutFor, legalSteps, points } from './public/board.mjs';
+import { cpuAction, cpuSeatForAction } from './cpu.mjs';
 
 function run(game, seat, type, fields = {}, rolls = []) {
   act(game, seat, { type, version: game.version, ...fields }, (max) => {
@@ -115,4 +116,27 @@ test('a saved grid game keeps its original movement rules', () => {
   run(game, 0, 'roll', {}, [1]);
   run(game, 0, 'path', { path: [1, 2] });
   assert.equal(game.players[0].square, 2);
+});
+
+test('the CPU completes a solo game with legal attacks, routes, and roll-offs', () => {
+  const game = fixture();
+  game.players[1].cpu = true;
+  let seed = 36;
+  let sawDuel = false;
+  let sawCpuShove = false;
+  const rng = (max) => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return Math.floor(seed / 2 ** 32 * max);
+  };
+  for (let step = 0; step < 500 && game.phase !== 'finished'; step++) {
+    const cpuSeat = cpuSeatForAction(game);
+    const seat = cpuSeat ?? 0;
+    if (game.phase === 'duel' && cpuSeat !== undefined) sawDuel = true;
+    if (game.phase === 'shove' && cpuSeat !== undefined) sawCpuShove = true;
+    act(game, seat, cpuAction(game, seat), rng);
+    game.version++;
+  }
+  assert.equal(game.phase, 'finished');
+  assert.ok(sawDuel);
+  assert.ok(sawCpuShove);
 });

@@ -2,6 +2,8 @@
 
 A browser playtest of a 2–4 player tabletop game set on a fictionalized University of Waterloo campus board. Players take turns moving, clash on occupied squares, and collect blocks from five landmark towers.
 
+Choose **Play vs CPU** on the opening screen for a solo match against Campus Goose. The computer follows the same dice, movement, and roll-off rules.
+
 ## Host a playtest on a laptop
 
 1. With Node.js 22 or newer installed, open a terminal in this folder and run `npm start`. The local game opens at `http://127.0.0.1:8787`. There are no packages to install.

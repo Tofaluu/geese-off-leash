@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, unlink
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, addPlayer, newGame, publicGame, RuleError } from './game.mjs';
+import { cpuAction, cpuSeatForAction } from './cpu.mjs';
 
 const base = dirname(fileURLToPath(import.meta.url));
 const roomDir = resolve(process.env.GEESE_ROOM_DIR || resolve(base, '.rooms'));
@@ -11,6 +12,7 @@ mkdirSync(roomDir, { recursive: true });
 const roomLife = 7 * 24 * 60 * 60 * 1000;
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const access = new Map();
+const pendingCpu = new Set();
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/game.css', ['game.css', 'text/css']],
@@ -24,6 +26,7 @@ function save(game) {
   game.updated = Date.now();
   writeFileSync(path + '.tmp', JSON.stringify(game));
   renameSync(path + '.tmp', path);
+  scheduleCpu(game);
 }
 
 function load(code) {
@@ -42,6 +45,26 @@ function sweepRooms() {
   for (const file of readdirSync(roomDir)) {
     if (/^[A-Z2-9]{7}\.json$/.test(file)) load(file.slice(0, 7));
   }
+}
+
+function scheduleCpu(game) {
+  const { code } = game;
+  if (pendingCpu.has(code) || cpuSeatForAction(game) === undefined) return;
+  pendingCpu.add(code);
+  setTimeout(() => {
+    pendingCpu.delete(code);
+    try {
+      const current = load(code);
+      if (!current) return;
+      const seat = cpuSeatForAction(current);
+      if (seat === undefined) return;
+      act(current, seat, cpuAction(current, seat));
+      current.version++;
+      save(current);
+    } catch (error) {
+      console.error('CPU could not act in room ' + code, error);
+    }
+  }, 750).unref();
 }
 
 const sweep = setInterval(() => {
@@ -116,6 +139,11 @@ async function handle(request, response) {
       code = Array.from({ length: 7 }, () => letters[randomInt(letters.length)]).join('');
     } while (load(code));
     const game = newGame(code, player);
+    if (body.solo === true) {
+      const name = player.name.toLowerCase() === 'campus goose' ? 'Trail Goose' : 'Campus Goose';
+      addPlayer(game, { id: 'cpu', name, cpu: true, square: null, ones: 0, bases: 0 });
+      act(game, 0, { type: 'start', version: game.version });
+    }
     save(game);
     return json(response, responseForSeat(game, player), 201);
   }
@@ -143,6 +171,8 @@ async function handle(request, response) {
     save(game);
   } else if (endpoint || method !== 'GET') {
     throw new RuleError('Action not found.', 404);
+  } else {
+    scheduleCpu(game);
   }
   return json(response, { game: publicGame(game, game.players[seat].id) });
 }
