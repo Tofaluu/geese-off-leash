@@ -592,21 +592,36 @@ function renderBoard() {
         tile.append(miniature);
       }
       label.push(site.name + ' · ' + (site.locked ? 'locked' : site.blocks.length ? site.blocks.length + ' blocks' : 'destroyed'));
-      if (site.blocks.length) {
-        const stack = el('span', 'stack');
-        stack.setAttribute('aria-hidden', 'true');
-        for (const block of site.blocks) stack.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
-        tile.append(stack);
-      } else {
-        tile.append(el('span', 'site-mark', site.locked ? '×' : '–'));
-      }
       const name = el('span', 'site-name', site.short);
       if (site.blocks.at(-1) === 5) {
         name.append(el('small', 'site-value', '5 pts'));
         tile.classList.add('red-exposed');
         label.push('5-point block exposed');
       }
-      tile.append(name);
+      if (isTrail) {
+        const plaque = el('span', 'site-plaque');
+        plaque.append(name);
+        if (site.blocks.length) {
+          const tray = el('span', 'site-tray');
+          tray.setAttribute('aria-hidden', 'true');
+          for (const block of site.blocks) tray.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
+          plaque.append(tray);
+        } else {
+          plaque.append(el('small', 'site-status', site.locked ? 'Locked' : 'Down'));
+        }
+        if (!site.locked && !site.blocks.length) tile.append(el('span', 'site-mark', '–'));
+        tile.append(plaque);
+      } else {
+        if (site.blocks.length) {
+          const stack = el('span', 'stack');
+          stack.setAttribute('aria-hidden', 'true');
+          for (const block of site.blocks) stack.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
+          tile.append(stack);
+        } else {
+          tile.append(el('span', 'site-mark', site.locked ? '×' : '–'));
+        }
+        tile.append(name);
+      }
     }
     if (occupants.length) {
       const row = el('span', 'pawn-row');
@@ -854,7 +869,14 @@ function renderDetails() {
   if (!game) return;
   const title = el('div', 'flock-heading');
   title.append(el('h2', '', 'Flock'));
-  if (game.turn) title.append(el('span', 'turn-number', game.phase === 'finished' ? 'Game over' : 'Turn ' + game.turn));
+  const meta = el('div', 'flock-meta');
+  if (game.turn) meta.append(el('span', 'turn-number', game.phase === 'finished' ? 'Game over' : 'Turn ' + game.turn));
+  if (game.players.some((player) => player.cpu)) {
+    const exit = el('a', 'button quiet exit-match', 'Exit match');
+    exit.href = '?';
+    meta.append(exit);
+  }
+  title.append(meta);
   const roster = el('ul', 'roster');
   game.players.forEach((player, index) => {
     const item = el('li');
