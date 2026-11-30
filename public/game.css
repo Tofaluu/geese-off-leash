@@ -446,6 +446,27 @@ dialog::backdrop { background: #102c20aa; }
 .site-illustration[data-landmark="e7"] { background-position-x: 75%; }
 .site-illustration[data-landmark="davis"] { background-position-x: 100%; }
 .tile.locked .site-illustration { opacity: .58; }
+.falling-landmark { pointer-events: none; transform-origin: center bottom; }
+.tower-dust {
+  position: absolute;
+  z-index: 1;
+  left: 24%;
+  top: 34%;
+  width: 36%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #d8b984;
+  box-shadow: -.4em .16em 0 -.1em #edc994, .35em .11em 0 -.12em #eee3bc, .13em -.28em 0 -.14em #f4dbab;
+  pointer-events: none;
+}
+.roll-off-ring {
+  position: absolute;
+  inset: 17%;
+  border: 2px solid #f9e08c;
+  border-radius: 50%;
+  box-shadow: 0 0 6px #f9e08c99;
+  pointer-events: none;
+}
 .site-value {
   display: inline-block;
   margin-left: 3px;

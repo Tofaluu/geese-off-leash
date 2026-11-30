@@ -143,11 +143,13 @@ function setGame(next) {
     shownDice = '';
     shownRoll = undefined;
   }
+  const previous = game;
   route = next.move?.actor === next.players.findIndex((player) => player.id === next.viewer)
     ? [...(next.draft?.path || [])] : [];
   game = next;
   render();
   playMovement();
+  if (previous?.code === next.code && !document.hidden) playBoardFeedback(previous);
 }
 
 function seat() {
@@ -424,6 +426,106 @@ function isInMotion(seat) {
   return moving?.seat === seat || motionQueue.some((move) => move.seat === seat);
 }
 
+function animateFeedback(element, name, frames, duration, easing = 'cubic-bezier(.23,1,.32,1)') {
+  return element?.animate?.(frames, {
+    id: name, duration, easing,
+  });
+}
+
+function animateAndRemove(element, name, frames, duration, easing) {
+  const effect = animateFeedback(element, name, frames, duration, easing);
+  if (effect) effect.finished.then(() => element.remove(), () => element.remove());
+  else element.remove();
+}
+
+function visiblePiece(seat) {
+  const selector = '[data-seat="' + seat + '"]';
+  return board.querySelector(selector + ':not([hidden])') ??
+    boardDraft.querySelector('.board-pawn' + selector) ?? boardMotion.querySelector('.board-pawn' + selector);
+}
+
+const feedbackPulse = [{ opacity: 1 }, { opacity: .58 }, { opacity: 1 }];
+
+function playBoardFeedback(previous) {
+  const roll = game.lastRoll;
+  if (roll?.kind === 'attack' && roll.serial > previous.version) playAttackFeedback(roll, previous);
+  const final = game.lastTiebreak;
+  const duel = game.lastDuel;
+  if (final && !game.tiebreak && final.number !== previous.lastTiebreak?.number) {
+    celebrateRollOff(game.players.findIndex((player) => player.id === game.winnerIds[0]));
+  } else if (duel?.serial > previous.version && duel.values[0] !== duel.values[1]) {
+    celebrateRollOff(duel.seats[duel.values[0] > duel.values[1] ? 0 : 1]);
+  }
+}
+
+function playAttackFeedback(roll, previous) {
+  const gentle = motionPreference.matches;
+  const player = game.players[roll.seat];
+  const site = game.landmarks.find((entry) => entry.square === player.square);
+  const oldSite = previous.landmarks.find((entry) => entry.square === player.square);
+  const tile = board.querySelector('[data-square="' + player.square + '"]');
+  const body = visiblePiece(roll.seat)?.querySelector('canvas, img');
+  const peck = animateFeedback(body, 'tower-peck', gentle ? feedbackPulse : [
+    { transform: 'none' },
+    { transform: 'translate(-15%, -8%) rotate(-11deg) scaleY(.86)', offset: .37 },
+    { transform: 'none' },
+  ], 235);
+  if (peck && body.tagName === 'CANVAS' && !gentle) {
+    const layout = currentLayout();
+    paintGoose(body, Math.PI * .84, colors[roll.seat]);
+    const restore = () => paintGoose(body, gooseDirection(layout, player, roll.seat), colors[roll.seat]);
+    peck.finished.then(restore, restore);
+  }
+  if (!tile || !site || !oldSite || oldSite.blocks.length <= site.blocks.length) return;
+  if (!site.blocks.length && !gentle) {
+    collapseLandmark(tile, oldSite);
+  } else {
+    const art = tile.querySelector('.site-illustration, .stack, .site-mark');
+    animateFeedback(art, 'tower-hit', gentle ? feedbackPulse : [
+      { translate: '0' }, { translate: '-7% 2%', rotate: '-4deg' },
+      { translate: '5% 0', rotate: '3deg' }, { translate: '0', rotate: '0deg' },
+    ], 225);
+  }
+}
+
+function celebrateRollOff(seat) {
+  const piece = visiblePiece(seat);
+  if (!piece) return;
+  const gentle = motionPreference.matches;
+  animateFeedback(piece.querySelector('canvas, img'), 'roll-off-hop', gentle ? feedbackPulse : [
+    { transform: 'none' }, { transform: 'translateY(-23%) rotate(-7deg)', offset: .4 }, { transform: 'none' },
+  ], 270);
+  const ring = el('span', 'roll-off-ring');
+  piece.prepend(ring);
+  animateAndRemove(ring, 'roll-off-ring', gentle ? [{ opacity: .9 }, { opacity: 0 }] : [
+    { opacity: 1, scale: .9 }, { opacity: 0, scale: 1.45 },
+  ], 280);
+}
+
+function collapseLandmark(tile, site) {
+  const trails = currentLayout().kind === 'trails';
+  const falling = trails ? landmarkIllustration(site) : el('span', 'stack');
+  falling.classList.add('falling-landmark');
+  falling.setAttribute('aria-hidden', 'true');
+  if (!trails) for (const block of site.blocks) falling.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
+  tile.prepend(falling);
+  animateAndRemove(falling, 'tower-collapse', [
+    { translate: '0', rotate: '0deg', scale: 1, opacity: 1 },
+    { translate: '-4% 3%', rotate: '-5deg', scale: '1 .98', opacity: 1, offset: .23 },
+    { translate: '4% 12%', rotate: '8deg', scale: '1 .83', opacity: .95, offset: .47 },
+    { translate: '9% 46%', rotate: '17deg', scale: '.88 .32', opacity: 0 },
+  ], 285, 'linear');
+  const dust = el('span', 'tower-dust');
+  dust.setAttribute('aria-hidden', 'true');
+  tile.append(dust);
+  animateAndRemove(dust, 'tower-dust', [
+    { scale: .9, opacity: 0 },
+    { scale: .9, opacity: 0, offset: .25 },
+    { scale: 1.25, opacity: .95, offset: .59 },
+    { scale: 2.1, opacity: 0 },
+  ], 295, 'linear');
+}
+
 async function playMovement() {
   if (moving) return;
   const layout = currentLayout();
@@ -553,6 +655,13 @@ function drawDraftGoose(layout, movement, origin, preview) {
   return true;
 }
 
+function landmarkIllustration(site) {
+  const miniature = el('span', 'site-illustration');
+  miniature.dataset.landmark = site.short.toLowerCase();
+  miniature.setAttribute('aria-hidden', 'true');
+  return miniature;
+}
+
 function renderBoard() {
   const layout = currentLayout();
   const isTrail = layout.kind === 'trails';
@@ -593,6 +702,7 @@ function renderBoard() {
     const step = preview.indexOf(square);
     if (step >= 0) classes.push('preview-path');
     const tile = el(available ? 'button' : 'div', classes.join(' '));
+    tile.dataset.square = square;
     if (isTrail) {
       tile.style.left = 100 * x / layout.width + '%';
       tile.style.top = 100 * y / layout.height + '%';
@@ -615,10 +725,7 @@ function renderBoard() {
     }
     if (site) {
       if (isTrail && (site.blocks.length || site.locked)) {
-        const miniature = el('span', 'site-illustration');
-        miniature.dataset.landmark = site.short.toLowerCase();
-        miniature.setAttribute('aria-hidden', 'true');
-        tile.append(miniature);
+        tile.append(landmarkIllustration(site));
       }
       label.push(site.name + ' · ' + (site.locked ? 'locked' : site.blocks.length ? site.blocks.length + ' blocks' : 'destroyed'));
       const name = el('span', 'site-name', site.short);
@@ -658,6 +765,7 @@ function renderBoard() {
         const index = players.indexOf(player);
         const piece = isTrail ? boardGoose(player, index, gooseDirection(layout, player, index)) : pawn(player, index);
         if (!isTrail) {
+          piece.dataset.seat = index;
           const roll = rollBesideGoose(player, index);
           if (roll) piece.append(roll);
         }
