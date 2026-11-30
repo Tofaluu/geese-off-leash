@@ -426,14 +426,14 @@ function isInMotion(seat) {
   return moving?.seat === seat || motionQueue.some((move) => move.seat === seat);
 }
 
-function animateFeedback(element, name, frames, duration, easing = 'cubic-bezier(.23,1,.32,1)') {
+function animateFeedback(element, name, frames, duration, timing) {
   return element?.animate?.(frames, {
-    id: name, duration, easing,
+    id: name, duration, easing: 'cubic-bezier(.23,1,.32,1)', ...timing,
   });
 }
 
-function animateAndRemove(element, name, frames, duration, easing) {
-  const effect = animateFeedback(element, name, frames, duration, easing);
+function animateAndRemove(element, name, frames, duration, timing) {
+  const effect = animateFeedback(element, name, frames, duration, timing);
   if (effect) effect.finished.then(() => element.remove(), () => element.remove());
   else element.remove();
 }
@@ -464,27 +464,33 @@ function playAttackFeedback(roll, previous) {
   const site = game.landmarks.find((entry) => entry.square === player.square);
   const oldSite = previous.landmarks.find((entry) => entry.square === player.square);
   const tile = board.querySelector('[data-square="' + player.square + '"]');
-  const body = visiblePiece(roll.seat)?.querySelector('canvas, img');
-  const peck = animateFeedback(body, 'tower-peck', gentle ? feedbackPulse : [
+  const piece = visiblePiece(roll.seat);
+  const canvas = piece?.querySelector('canvas');
+  const chargeDuration = 290;
+  const impactAt = 150;
+  const charge = animateFeedback(piece, 'tower-charge', gentle ? feedbackPulse : [
+    { transform: 'none', easing: 'cubic-bezier(.22,.61,.36,1)' },
+    { transform: 'translate(36%, 14%) rotate(8deg) scaleY(.92)', offset: .34, easing: 'cubic-bezier(.55,.05,.85,.6)' },
+    { transform: 'translate(-37%, -19%) rotate(-13deg) scaleX(1.1)', offset: impactAt / chargeDuration, easing: 'cubic-bezier(.23,1,.32,1)' },
+    { transform: 'translate(-10%, -5%) rotate(-3deg)', offset: .74 },
     { transform: 'none' },
-    { transform: 'translate(-15%, -8%) rotate(-11deg) scaleY(.86)', offset: .37 },
-    { transform: 'none' },
-  ], 235);
-  if (peck && body.tagName === 'CANVAS' && !gentle) {
+  ], chargeDuration, gentle ? undefined : { easing: 'linear' });
+  if (charge && canvas && !gentle) {
     const layout = currentLayout();
-    paintGoose(body, Math.PI * .84, colors[roll.seat]);
-    const restore = () => paintGoose(body, gooseDirection(layout, player, roll.seat), colors[roll.seat]);
-    peck.finished.then(restore, restore);
+    paintGoose(canvas, Math.PI * .84, colors[roll.seat]);
+    const restore = () => paintGoose(canvas, gooseDirection(layout, player, roll.seat), colors[roll.seat]);
+    charge.finished.then(restore, restore);
   }
   if (!tile || !site || !oldSite || oldSite.blocks.length <= site.blocks.length) return;
+  const delay = !gentle && charge ? impactAt : 0;
   if (!site.blocks.length && !gentle) {
-    collapseLandmark(tile, oldSite);
+    collapseLandmark(tile, oldSite, delay);
   } else {
     const art = tile.querySelector('.site-illustration, .stack, .site-mark');
     animateFeedback(art, 'tower-hit', gentle ? feedbackPulse : [
       { translate: '0' }, { translate: '-7% 2%', rotate: '-4deg' },
       { translate: '5% 0', rotate: '3deg' }, { translate: '0', rotate: '0deg' },
-    ], 225);
+    ], 225, { delay });
   }
 }
 
@@ -502,19 +508,20 @@ function celebrateRollOff(seat) {
   ], 280);
 }
 
-function collapseLandmark(tile, site) {
+function collapseLandmark(tile, site, delay) {
   const trails = currentLayout().kind === 'trails';
   const falling = trails ? landmarkIllustration(site) : el('span', 'stack');
   falling.classList.add('falling-landmark');
   falling.setAttribute('aria-hidden', 'true');
   if (!trails) for (const block of site.blocks) falling.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
   tile.prepend(falling);
+  const timing = { delay, easing: 'linear', fill: 'backwards' };
   animateAndRemove(falling, 'tower-collapse', [
     { translate: '0', rotate: '0deg', scale: 1, opacity: 1 },
     { translate: '-4% 3%', rotate: '-5deg', scale: '1 .98', opacity: 1, offset: .23 },
     { translate: '4% 12%', rotate: '8deg', scale: '1 .83', opacity: .95, offset: .47 },
     { translate: '9% 46%', rotate: '17deg', scale: '.88 .32', opacity: 0 },
-  ], 285, 'linear');
+  ], 285, timing);
   const dust = el('span', 'tower-dust');
   dust.setAttribute('aria-hidden', 'true');
   tile.append(dust);
@@ -523,7 +530,7 @@ function collapseLandmark(tile, site) {
     { scale: .9, opacity: 0, offset: .25 },
     { scale: 1.25, opacity: .95, offset: .59 },
     { scale: 2.1, opacity: 0 },
-  ], 295, 'linear');
+  ], 295, timing);
 }
 
 async function playMovement() {
