@@ -180,7 +180,7 @@ function attack(game, seat, rng) {
   const center = game.landmarks.at(-1);
   if (center.locked && game.landmarks.slice(0, -1).every((site) => !site.blocks.length)) {
     center.locked = false;
-    center.blocks = blocksFor(center.capacity, center.redBlocks);
+    center.blocks = center.stackTopFirst ? [...center.stackTopFirst].reverse() : blocksFor(center.capacity, center.redBlocks);
     log(game, center.name + ' is open. The final tower rises!');
   }
   if (!center.locked && !center.blocks.length) {

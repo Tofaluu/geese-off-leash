@@ -745,10 +745,11 @@ function renderBoard() {
         const plaque = el('span', 'site-plaque');
         plaque.append(name);
         if (site.blocks.length) {
-          const tray = el('span', 'site-tray');
-          tray.setAttribute('aria-hidden', 'true');
-          for (const block of site.blocks) tray.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
-          plaque.append(tray);
+          const stack = el('span', 'site-block-stack');
+          stack.setAttribute('aria-hidden', 'true');
+          for (const block of site.blocks) stack.append(el('i', 'piece ' + (block === 5 ? 'base' : 'upper')));
+          tile.append(stack);
+          plaque.append(el('small', 'site-status', site.blocks.length + (site.blocks.length === 1 ? ' block' : ' blocks')));
         } else {
           plaque.append(el('small', 'site-status', site.locked ? 'Locked' : 'Down'));
         }

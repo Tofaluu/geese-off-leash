@@ -313,7 +313,7 @@ test('attack rolls award block values and return a 1-point block before a 5-poin
   assert.deepEqual(site.blocks, [5, 5, 1, 1]);
 });
 
-test('four outer landmarks unlock a seven-block final tower and top score wins', () => {
+test('four outer landmarks unlock a mixed 12-block final tower and top score wins', () => {
   const game = fixture();
   for (const site of game.landmarks.slice(0, 4)) {
     site.blocks = [5];
@@ -326,14 +326,22 @@ test('four outer landmarks unlock a seven-block final tower and top score wins',
   }
   const center = game.landmarks.at(-1);
   assert.equal(center.locked, false);
-  assert.deepEqual(center.blocks, [5, 5, 5, 1, 1, 1, 1]);
-  center.blocks = [5];
+  assert.equal(center.capacity, 12);
+  assert.deepEqual([...center.blocks].reverse(), [5, 1, 5, 1, 5, 1, 5, 1, 5, 5, 5, 5]);
+  assert.equal(center.blocks.reduce((sum, block) => sum + block, 0), 44);
   game.players[0].square = center.square;
+  game.phase = 'landed';
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(3)]);
+  assert.equal(points(game.players[0]), 21);
+  assert.equal(center.blocks.length, 9);
+  assert.equal(center.blocks.at(-1), 1);
+  center.blocks = [5];
+  game.active = 0;
   game.phase = 'landed';
   run(game, 0, 'attack', {}, [2]);
   assert.equal(game.phase, 'finished');
   assert.deepEqual(game.winnerIds, ['Sam']);
-  assert.equal(points(game.players[0]), 15);
+  assert.equal(points(game.players[0]), 26);
   run(game, 0, 'rematch');
   assert.equal(game.landmarks.at(-1).locked, true);
   assert.equal(points(game.players[0]), 0);

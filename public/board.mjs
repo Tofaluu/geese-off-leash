@@ -2,12 +2,13 @@ export const SIZE = 9;
 export const DEFAULT_LAYOUT = 'campus-shortcut';
 const STARTS = [0, 80, 8, 72];
 export const ATTACK_FACES = [-1, 0, 1, 1, 2, 3];
+const finalTowerTopFirst = [5, 1, 5, 1, 5, 1, 5, 1, 5, 5, 5, 5];
 export const LANDMARKS = [
   { square: 20, name: 'Dana Porter Library', short: 'Library', capacity: 5 },
   { square: 24, name: 'Math & Computer Building', short: 'Math', capacity: 5 },
   { square: 56, name: 'Student Life Centre', short: 'SLC', capacity: 5 },
   { square: 60, name: 'Engineering 7', short: 'E7', capacity: 5 },
-  { square: 40, name: 'Davis Centre', short: 'Davis', capacity: 7, redBlocks: 3 },
+  { square: 40, name: 'Davis Centre', short: 'Davis', capacity: finalTowerTopFirst.length, stackTopFirst: finalTowerTopFirst },
 ];
 
 export function makeLandmarks() {
