@@ -9,6 +9,7 @@ The north spur and south bypass give every shove distance a route to a non-landm
 The SLC bypass also connects to the southwest approach so longer moves can continue out of the loop.
 
 Choose **Play vs CPU** on the opening screen for a solo match with one to three CPU opponents. Each CPU follows the same dice, movement, and roll-off rules.
+Select **2v2 teams** to host a four-player room or play with one CPU teammate against two CPUs. Joining in alternating order puts the first and third players on Team 1 and the second and fourth on Team 2.
 Solo matches run in the browser. The standalone HTML works without a server or network connection after download.
 Players see the goose and its path while someone picks or undoes steps. Confirming commits the move. CPU players pause before rolling, select their routes space by space, and pause again before confirming.
 
@@ -33,5 +34,6 @@ Run `npm run dev:cloud` to preview the Cloudflare Worker locally. Run `npm run d
 - Finish your move on the exact space of a standing landmark to attack that turn. On later turns, you may attack again or move away while you remain on a standing landmark. A shove onto an empty landmark lets you attack on your next turn.
 - The attack faces are −1, 0, 1, 1, 2, and 3. Positive rolls take blocks from the top. Each upper block is worth 1 point, and the original base is worth 5. Spending a block on −1 deducts its points. Prefer a 1-point block and otherwise slide a 5-point block under the stack. A full stack or empty player inventory makes −1 a miss.
 - The center opens once the four outer towers fall. Its 12 blocks are red, blue, red, blue, red, blue, red, blue, red, red, red, red from top to bottom. The eight red and four blue blocks are worth 44 points total. After it falls, the highest score wins. Tied leaders roll a d6 together. The highest roll wins. If the highest roll ties, those players roll again.
+- In 2v2, teammates keep their own blocks and combine their scores to determine the winning team. Landing on a teammate still triggers a roll-off. Tied teams roll one d6 per team, represented by the first human on each team or the first CPU if the team has no human.
 
 Run `npm test` to check the rules engine.

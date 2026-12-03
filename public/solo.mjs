@@ -17,14 +17,14 @@ export function openSolo(code) {
   }
 }
 
-export function createSolo(name, count) {
+export function createSolo(name, count, teams = false) {
   const symbols = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code;
   do {
     code = 'SOLO' + Array.from({ length: 3 }, () => symbols[randomInt(symbols.length)]).join('');
   } while (openSolo(code));
   const player = { id: 'local-player', name: playerName(name), square: null, ones: 0, bases: 0 };
-  const room = newGame(code, player);
+  const room = newGame(code, player, teams);
   startCpuGame(room, count);
   const session = { room, due: 0 };
   store(session);

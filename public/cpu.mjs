@@ -1,8 +1,9 @@
 import { canStopEarly, layoutFor, legalSteps, standingLandmarkAt } from './board.mjs';
-import { act, addPlayer, previewPath, RuleError } from './game.mjs';
+import { act, addPlayer, previewPath, RuleError, teamForSeat } from './game.mjs';
 
 export function startCpuGame(game, count) {
   if (!Number.isInteger(count) || count < 1 || count > 3) throw new RuleError('Choose one to three CPU opponents.', 400);
+  if (game.teams && count !== 3) throw new RuleError('A 2v2 CPU match needs three CPU players.', 400);
   const host = game.players[0].name.toLowerCase();
   const names = ['Campus Goose', 'Library Goose', 'Pond Goose', 'Trail Goose']
     .filter((name) => name.toLowerCase() !== host).slice(0, count);
@@ -61,6 +62,7 @@ export function cpuAction(game, seat) {
   const standing = game.landmarks.filter((site) => site.blocks.length);
   const layout = layoutFor(game.layout);
   const { pawn, distance, shove } = game.move;
+  const pushingOpponent = shove && (!game.teams || teamForSeat(seat) !== teamForSeat(pawn));
   const distances = distancesToLandmarks(layout, standing);
   const occupied = new Set(game.players.filter((_, index) => index !== pawn).map((player) => player.square));
   let best;
@@ -73,7 +75,7 @@ export function cpuAction(game, seat) {
     }
     const end = path.at(-1);
     const distanceToSite = distances.get(end) ?? 0;
-    const score = (shove ? -distanceToSite : distanceToSite) * 2 +
+    const score = (pushingOpponent ? -distanceToSite : distanceToSite) * 2 +
       (occupied.has(end) ? 3 : 0) + (shove ? 0 : remaining * .5);
     if (score < bestScore) {
       best = path.slice(1);

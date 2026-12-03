@@ -20,13 +20,25 @@ function requireRule(condition, message) {
   if (!condition) throw new RuleError(message);
 }
 
-export function newGame(code, player) {
+export function newGame(code, player, teams = false) {
   return {
-    code, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], hostId: player.id, active: 0,
+    code, teams, layout: DEFAULT_LAYOUT, version: 0, phase: 'lobby', players: [player], hostId: player.id, active: 0,
     turn: 0, landmarks: makeLandmarks(), activity: [],
     move: null, recentMoves: [], duel: null, duelNumber: 0, lastDuel: null, lastRoll: null,
     winnerIds: [], tiebreak: null, lastTiebreak: null,
   };
+}
+
+export function teamForSeat(seat) {
+  return seat % 2;
+}
+
+export function teamScore(game, team) {
+  return game.players.reduce((sum, player, seat) => sum + (teamForSeat(seat) === team ? points(player) : 0), 0);
+}
+
+export function teamName(team) {
+  return 'Team ' + (team + 1);
 }
 
 export function roomHost(game) {
@@ -124,6 +136,7 @@ function afterArrival(game, seat, shoved = false) {
 }
 
 function start(game) {
+  requireRule(!game.teams || game.players.length === 4, 'A 2v2 match needs four players.');
   const layout = layoutFor(game.layout);
   game.players.forEach((player, seat) => {
     player.square = layout.starts[seat];
@@ -192,17 +205,28 @@ function attack(game, seat, rng) {
   }
 }
 
+function finishWithWinner(game, seat) {
+  game.phase = 'finished';
+  game.tiebreak = null;
+  game.winnerIds = game.teams
+    ? game.players.filter((_, index) => teamForSeat(index) === teamForSeat(seat)).map((player) => player.id)
+    : [game.players[seat].id];
+}
+
 function finishGame(game) {
-  const scores = game.players.map(points);
+  const scores = game.teams ? [teamScore(game, 0), teamScore(game, 1)] : game.players.map(points);
   const high = Math.max(...scores);
   const leaders = scores.flatMap((score, index) => score === high ? [index] : []);
   game.move = null;
   if (leaders.length === 1) {
-    game.phase = 'finished';
-    game.winnerIds = [game.players[leaders[0]].id];
+    finishWithWinner(game, leaders[0]);
   } else {
     game.phase = 'tiebreak';
-    game.tiebreak = { number: ++game.duelNumber, seats: leaders, ready: {} };
+    const seats = game.teams ? leaders.map((team) => {
+      const human = game.players.findIndex((player, seat) => !player.cpu && teamForSeat(seat) === team);
+      return human === -1 ? team : human;
+    }) : leaders;
+    game.tiebreak = { number: ++game.duelNumber, seats, ready: {} };
     log(game, 'First place is tied at ' + high + ' points. Final roll-off!');
   }
 }
@@ -218,16 +242,14 @@ function readyTiebreak(game, seat, number, rng) {
   game.lastTiebreak = { number: round.number, seats: round.seats, values };
   const high = Math.max(...values);
   const leaders = round.seats.filter((_, index) => values[index] === high);
-  const result = round.seats.map((index, offset) => game.players[index].name + ' rolled ' + values[offset]).join(' · ');
+  const name = (seat) => game.teams ? teamName(teamForSeat(seat)) : game.players[seat].name;
+  const result = round.seats.map((index, offset) => name(index) + ' rolled ' + values[offset]).join(' · ');
   if (leaders.length > 1) {
     game.tiebreak = { number: ++game.duelNumber, seats: leaders, ready: {} };
     log(game, result + '. Highest rolls tied. Roll again.');
   } else {
-    const winner = game.players[leaders[0]];
-    game.phase = 'finished';
-    game.tiebreak = null;
-    game.winnerIds = [winner.id];
-    log(game, result + '. ' + winner.name + ' wins the final roll-off!');
+    finishWithWinner(game, leaders[0]);
+    log(game, result + '. ' + name(leaders[0]) + ' wins the final roll-off!');
   }
 }
 

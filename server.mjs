@@ -140,7 +140,7 @@ async function handle(request, response) {
     do {
       code = Array.from({ length: 7 }, () => letters[randomInt(letters.length)]).join('');
     } while (load(code));
-    const game = newGame(code, player);
+    const game = newGame(code, player, body.teams === true);
     if (body.solo === true) startCpuGame(game, body.cpuCount ?? 1);
     save(game);
     return json(response, responseForSeat(game, player), 201);

@@ -103,7 +103,7 @@ export class GameRoom extends DurableObject {
     if (operation === 'create') {
       if (game) throw new RuleError('That room code already exists.');
       const player = playerFor(body.name);
-      game = newGame(code, player);
+      game = newGame(code, player, body.teams === true);
       if (body.solo === true) startCpuGame(game, body.cpuCount ?? 1);
       await this.save(game);
       return json({ token: player.token, game: publicGame(game, player.id) }, 201);

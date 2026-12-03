@@ -124,6 +124,16 @@ p, li { line-height: 1.5; }
 .roster .turn-badge { color: var(--accent); font-weight: 700; }
 .roster li[aria-current="step"] .player-role { display: none; }
 .score { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
+.team-scoreboard { display: grid; gap: 5px; margin-top: 3px; }
+.team-roster { min-width: 0; border-left: 2px solid #a4ba7c; padding-left: 4px; }
+.team-roster + .team-roster { border-color: #d6a986; }
+.team-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-inline: 5px; }
+.team-summary h3 { margin: 0; font-size: .84rem; }
+.team-summary .score { font-size: .84rem; color: var(--accent); }
+@media (max-width: 739px) {
+  .team-scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-roster .roster { grid-template-columns: minmax(0, 1fr); }
+}
 .log { max-height: 142px; overflow: auto; }
 .log li { padding: 5px 0; color: var(--muted); font-size: .875rem; }
 .log li:first-child { color: var(--ink); }

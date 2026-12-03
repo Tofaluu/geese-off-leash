@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, addPlayer, newGame, previewPath, publicGame, roomHost } from './public/game.mjs';
+import { act, addPlayer, newGame, previewPath, publicGame, roomHost, teamScore } from './public/game.mjs';
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, layoutFor, legalSteps, points } from './public/board.mjs';
 import { cpuAction, cpuSeatForAction, cpuStep } from './public/cpu.mjs';
 import { createSolo, soloRequest } from './public/solo.mjs';
@@ -22,6 +22,54 @@ function fixture(layout = 'trails') {
   run(game, 0, 'start');
   return game;
 }
+
+function teamFinal(scores, cpu = []) {
+  const game = newGame('ABCDEFG', { id: 'Sam', name: 'Sam' }, true);
+  addPlayer(game, { id: 'Cathy', name: 'Cathy', cpu: cpu.includes(1) });
+  assert.throws(() => run(game, 0, 'start'), /needs four players/);
+  addPlayer(game, { id: 'Jack', name: 'Jack', cpu: cpu.includes(2) });
+  addPlayer(game, { id: 'Thomas', name: 'Thomas', cpu: cpu.includes(3) });
+  run(game, 0, 'start');
+  for (const site of game.landmarks) site.blocks = [];
+  const center = game.landmarks.at(-1);
+  center.blocks = [5];
+  center.locked = false;
+  game.players[0].square = center.square;
+  game.players.forEach((player, seat) => { player.ones = scores[seat]; });
+  game.phase = 'landed';
+  run(game, 0, 'attack', {}, [ATTACK_FACES.indexOf(1)]);
+  return game;
+}
+
+test('2v2 awards both teammates the win by combined score and retains teams on rematch', () => {
+  const game = teamFinal([0, 10, 7, 0]);
+  assert.equal(game.phase, 'finished');
+  assert.equal(teamScore(game, 0), 12);
+  assert.equal(teamScore(game, 1), 10);
+  assert.deepEqual(game.winnerIds, ['Sam', 'Jack']);
+  run(game, 0, 'rematch');
+  assert.equal(game.teams, true);
+  assert.equal(teamScore(game, 0), 0);
+  assert.equal(teamScore(game, 1), 0);
+});
+
+test('a team tie uses one die per team and can hand off to a CPU', () => {
+  const game = teamFinal([0, 4, 2, 3], [1]);
+  assert.equal(game.phase, 'tiebreak');
+  assert.deepEqual(game.tiebreak.seats, [0, 3]);
+  const { number } = game.tiebreak;
+  assert.throws(() => run(game, 1, 'tie-ready', { number }), /unavailable/);
+  run(game, 0, 'tie-ready', { number });
+  run(game, 3, 'tie-ready', { number }, [4, 4]);
+  assert.deepEqual(game.tiebreak.seats, [0, 3]);
+  const reroll = { number: game.tiebreak.number };
+  run(game, 3, 'leave');
+  assert.equal(cpuSeatForAction(game), 3);
+  run(game, 0, 'tie-ready', reroll);
+  run(game, 3, 'tie-ready', reroll, [1, 5]);
+  assert.equal(game.phase, 'finished');
+  assert.deepEqual(game.winnerIds, ['Cathy', 'Thomas']);
+});
 
 test('tied leaders reveal dice together and only the highest tied rollers roll again', () => {
   const game = newGame('ABCDEFG', { id: 'Sam', name: 'Sam' });

@@ -1,7 +1,7 @@
 import { ATTACK_FACES, DEFAULT_LAYOUT, LANDMARKS, canStopEarly, layoutFor, legalSteps, makeLandmarks, standingLandmarkAt } from './board.mjs';
 import { paintGoose } from './goose-model.mjs';
 import { createSolo, openSolo, soloRequest } from './solo.mjs';
-import { roomHost } from './game.mjs';
+import { roomHost, teamForSeat, teamName, teamScore } from './game.mjs';
 
 const board = document.querySelector('#board');
 const boardMotion = document.querySelector('#board-motion');
@@ -248,6 +248,7 @@ async function enter(event) {
   const solo = onlySolo || event.submitter?.value === 'cpu';
   const name = String(data.get('name')).trim() || (solo ? 'Player' : '');
   const joining = mode === 'join';
+  const teams = !joining && data.get('match-format') === 'teams';
   const candidate = joining ? String(data.get('room')).trim().toUpperCase() : '';
   if (joining && !roomPattern.test(candidate)) return say('Enter the seven-character room code.', true);
   if (!name) return say('Enter your player name.', true);
@@ -264,13 +265,13 @@ async function enter(event) {
   say();
   for (const submit of form.querySelectorAll('button[type="submit"]')) submit.disabled = true;
   try {
-    const cpuCount = solo ? Number(data.get('cpu-count')) : undefined;
+    const cpuCount = teams ? 3 : Number(data.get('cpu-count'));
     let result;
     if (solo) {
-      localSession = createSolo(name, cpuCount);
+      localSession = createSolo(name, cpuCount, teams);
       result = { ...soloRequest(localSession), token: 'local' };
     } else {
-      result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', { name });
+      result = await request(joining ? '/api/rooms/' + candidate + '/join' : '/api/rooms', joining ? { name } : { name, teams });
     }
     code = result.game.code;
     token = result.token;
@@ -311,6 +312,18 @@ function renderEntry() {
     form.append(field('Room code', 'room', code, 7, 'ABC2345'));
   }
   form.append(field('Your name', 'name', nameValue, 20, 'e.g. Sam'));
+  const format = el('select');
+  if (mode === 'host') {
+    const label = el('label', '', 'Match format');
+    format.name = 'match-format';
+    for (const [value, title] of [['individual', 'Free-for-all'], ['teams', '2v2 teams']]) {
+      const option = el('option', '', title);
+      option.value = value;
+      format.append(option);
+    }
+    label.append(format);
+    form.append(label);
+  }
   const submit = button(mode === 'host' ? 'Create room' : 'Join room', null, 'primary');
   submit.type = 'submit';
   if (!onlySolo) form.append(submit);
@@ -325,6 +338,13 @@ function renderEntry() {
       count.append(option);
     }
     label.append(count);
+    let individualCount = count.value;
+    format.addEventListener('change', () => {
+      const teams = format.value === 'teams';
+      if (teams) individualCount = count.value;
+      count.value = teams ? '3' : individualCount;
+      count.disabled = teams;
+    });
     const solo = button('Play vs CPU', null, onlySolo ? 'primary' : '');
     Object.assign(solo, { type: 'submit', value: 'cpu', formNoValidate: true });
     soloOptions.append(label, solo);
@@ -452,7 +472,9 @@ function playBoardFeedback(previous) {
   const final = game.lastTiebreak;
   const duel = game.lastDuel;
   if (final && !game.tiebreak && final.number !== previous.lastTiebreak?.number) {
-    celebrateRollOff(game.players.findIndex((player) => player.id === game.winnerIds[0]));
+    game.players.forEach((player, index) => {
+      if (game.winnerIds.includes(player.id)) celebrateRollOff(index);
+    });
   } else if (duel?.serial > previous.version && duel.values[0] !== duel.values[1]) {
     celebrateRollOff(duel.seats[duel.values[0] > duel.values[1] ? 0 : 1]);
   }
@@ -886,7 +908,7 @@ function renderDice() {
         ? (finalRound ? ready ? 'Ready to reroll' : 'Previous round' : '')
         : ready ? 'Die ready' : 'Waiting to roll';
       return {
-        title: owner(index, 'final die'), caption,
+        title: game.teams ? teamName(teamForSeat(index)) + ' final die' : owner(index, 'final die'), caption,
         waiting: !finalResult, value: finalResult?.values[offset],
         tumble: !!finalResult && shownFinal !== finalResult.number,
         key: (finalResult ?? finalRound).number,
@@ -940,9 +962,12 @@ function renderControls() {
   const attack = button('Hit landmark', () => perform('attack'), 'primary');
   switch (game.phase) {
     case 'lobby': {
-      const items = [button('Copy room link', share, isHost && players.length > 1 ? '' : 'primary')];
-      if (isHost) items.push(button('Start game', () => perform('start'), 'primary', players.length < 2));
-      panel('Room ' + code, isHost ? 'Invite 1–3 friends. Start once everyone has joined.' : 'You’re in. The host starts the game.', items);
+      const canStart = players.length >= (game.teams ? 4 : 2);
+      const items = [button('Copy room link', share, isHost && canStart ? '' : 'primary')];
+      if (isHost) items.push(button('Start game', () => perform('start'), 'primary', !canStart));
+      const hint = game.teams ? '2v2 teams · ' + players.length + ' of 4 seats filled. Seats 1 and 3 play against seats 2 and 4.' :
+        isHost ? 'Invite 1–3 friends. Start once everyone has joined.' : 'You’re in. The host starts the game.';
+      panel('Room ' + code, hint, items);
       if (shareFallback) {
         const input = el('input', 'share-fallback');
         Object.assign(input, { readOnly: true, value: inviteUrl() });
@@ -954,9 +979,11 @@ function renderControls() {
     case 'tiebreak': {
       const { ready, seats, number } = game.tiebreak;
       const waiting = ready.includes(String(you));
-      const hint = game.lastTiebreak
-        ? 'Highest roll tied. Only the highlighted geese roll again.'
-        : 'Tied at ' + players[seats[0]].points + ' points. Dice reveal together.';
+      const score = game.teams ? teamScore(game, 0) : players[seats[0]].points;
+      const participants = seats.map((index) => players[index].name).join(' and ');
+      const prompt = game.teams ? participants + ' roll for their teams.' : 'Dice reveal together.';
+      const reroll = game.teams ? 'Each team rolls again.' : 'Only the highlighted geese roll again.';
+      const hint = game.lastTiebreak ? 'Highest roll tied. ' + reroll : 'Tied at ' + score + ' points. ' + prompt;
       panel('Final roll-off', hint, seats.includes(you)
         ? [button(waiting ? 'Waiting for the other dice' : 'Roll d6', () => perform('tie-ready', { number }), 'primary', waiting)]
         : []);
@@ -964,8 +991,10 @@ function renderControls() {
     }
     case 'finished': {
       const winners = players.filter((player) => game.winnerIds.includes(player.id));
-      panel(winners.length > 1 ? 'Shared win' : winners[0].name + ' wins!',
-        winners.map((player) => player.name).join(' & ') + ' finished with ' + winners[0].points + ' points.',
+      const team = game.teams ? teamForSeat(players.indexOf(winners[0])) : null;
+      const title = game.teams ? teamName(team) + ' wins!' : winners.length > 1 ? 'Shared win' : winners[0].name + ' wins!';
+      const total = game.teams ? teamScore(game, team) : winners[0].points;
+      panel(title, winners.map((player) => player.name).join(' & ') + ' finished with ' + total + ' points.',
         isHost ? [button('Play again', () => perform('rematch'), 'primary')] : []);
       return;
     }
@@ -1061,7 +1090,7 @@ function renderDetails() {
     }, 'quiet exit-match'));
   }
   title.append(meta);
-  const roster = el('ul', 'roster');
+  const rosters = Array.from({ length: game.teams ? 2 : 1 }, () => el('ul', 'roster'));
   game.players.forEach((player, index) => {
     const item = el('li');
     const name = el('div', 'player-name', player.name);
@@ -1072,7 +1101,7 @@ function renderDetails() {
     if (flags.length) name.append(el('small', 'player-role', flags.join(' · ')));
     if (game.tiebreak?.seats.includes(index)) {
       item.classList.add('in-roll-off');
-      name.append(el('small', 'turn-badge', 'In roll-off'));
+      name.append(el('small', 'turn-badge', game.teams ? 'Rolling for team' : 'In roll-off'));
     } else if (game.turn && !game.tiebreak && game.phase !== 'finished' && index === game.active) {
       item.setAttribute('aria-current', 'step');
       name.append(el('small', 'turn-badge', player.id === game.viewer ? 'Your turn' : player.cpu ? 'CPU turn' : 'Playing'));
@@ -1080,9 +1109,22 @@ function renderDetails() {
     const score = el('span', 'score', player.points + ' pts');
     score.title = player.ones + ' one-point blocks and ' + player.bases + ' five-point blocks';
     item.append(pawn(player, index), name, score);
-    roster.append(item);
+    rosters[game.teams ? teamForSeat(index) : 0].append(item);
   });
-  flock.replaceChildren(title, roster);
+  flock.replaceChildren(title);
+  if (game.teams) {
+    const scoreboard = el('div', 'team-scoreboard');
+    rosters.forEach((roster, team) => {
+      const group = el('section', 'team-roster');
+      const summary = el('div', 'team-summary');
+      summary.append(el('h3', '', teamName(team)), el('strong', 'score', teamScore(game, team) + ' pts'));
+      group.append(summary, roster);
+      scoreboard.append(group);
+    });
+    flock.append(scoreboard);
+  } else {
+    flock.append(rosters[0]);
+  }
   const feed = el('section', 'panel');
   const log = el('ol', 'log');
   for (const event of game.activity) log.append(el('li', '', event));
